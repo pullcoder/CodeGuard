@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -6,6 +8,15 @@ from .config import get_settings
 from .errors import install_handlers
 from .routers import analyses, auth, projects
 from .schemas import MetaOut
+
+class _SkipHealthLog(logging.Filter):
+    """상태 확인 요청은 접근 로그에서 제외한다 (로그가 묻히지 않도록)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "/api/health" not in record.getMessage()
+
+
+logging.getLogger("uvicorn.access").addFilter(_SkipHealthLog())
 
 CSRF_HEADER = "x-requested-with"
 CSRF_VALUE = "codeguard"
