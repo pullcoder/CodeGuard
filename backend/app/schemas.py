@@ -30,6 +30,10 @@ class LoginRequest(Model):
     password: str = Field(max_length=128)
 
 
+class DeleteAccountRequest(Model):
+    password: str = Field(max_length=128)
+
+
 class UserOut(Model):
     id: str
     email: str

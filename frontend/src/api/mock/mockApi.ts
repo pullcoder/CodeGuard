@@ -399,6 +399,23 @@ export const mockApi: ApiClient = {
     mockSession.set(null)
   },
 
+  async deleteAccount(password) {
+    await delay()
+    const user = currentUser()
+    if (user.passwordHash !== (await sha256(password))) fail(401, 'INVALID_CREDENTIALS', '비밀번호가 올바르지 않습니다.')
+    for (const p of db.projects.filter((x) => x.userId === user.id)) {
+      const ids = new Set(db.analyses.filter((a) => a.projectId === p.id).map((a) => a.id))
+      db.issues = db.issues.filter((i) => !ids.has(i.analysisId))
+      db.tests = (db.tests ?? []).filter((t) => !ids.has(t.analysisId))
+      db.analyses = db.analyses.filter((a) => a.projectId !== p.id)
+      delete db.files[p.id]
+    }
+    db.projects = db.projects.filter((p) => p.userId !== user.id)
+    db.users = db.users.filter((u) => u.id !== user.id)
+    mockSession.set(null)
+    save()
+  },
+
   async meta(): Promise<Meta> {
     await delay()
     return { aiAvailable: true, model: MODEL, semgrep: SEMGREP.semgrep, ruleset: SEMGREP.ruleset, consentVersion: 'mock' }

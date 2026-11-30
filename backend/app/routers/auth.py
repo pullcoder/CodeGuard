@@ -1,14 +1,14 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Request, Response
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from ..config import get_settings
 from ..deps import SESSION_COOKIE, CurrentUser, Db, client_info
 from ..errors import ApiError
 from ..models import AuthEvent, User, UserSession
-from ..schemas import AuthResponse, LoginRequest, RegisterRequest, UserOut
+from ..schemas import AuthResponse, DeleteAccountRequest, LoginRequest, RegisterRequest, UserOut
 from ..security import (
     DUMMY_HASH,
     hash_password,
@@ -20,6 +20,7 @@ from ..security import (
     validate_password,
     verify_password,
 )
+from ..services.sources import delete_orphan_blobs
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -33,6 +34,17 @@ def user_out(u: User) -> UserOut:
 def log_event(db: Db, request: Request, event: str, user: User | None) -> None:
     ip, ua = client_info(request)
     db.add(AuthEvent(user_id=user.id if user else None, event=event, ip=ip, user_agent=ua))
+
+
+def recent_events(db: Db, request: Request, event: str, minutes: int) -> int:
+    ip, _ = client_info(request)
+    if not ip:
+        return 0
+    since = datetime.now(UTC) - timedelta(minutes=minutes)
+    return db.scalar(select(func.count()).select_from(AuthEvent).where(AuthEvent.ip == ip, AuthEvent.event == event, AuthEvent.created_at >= since)) or 0
+
+
+RATE_LIMITED = ApiError(429, "RATE_LIMITED", "요청이 너무 많습니다. 잠시 후 다시 시도하세요.")
 
 
 def start_session(db: Db, response: Response, user: User) -> None:
@@ -59,6 +71,8 @@ def register(body: RegisterRequest, request: Request, response: Response, db: Db
         raise ApiError(422, "VALIDATION", err)
     if not body.agree_privacy:
         raise ApiError(422, "CONSENT_REQUIRED", "개인정보 수집·이용에 동의해야 가입할 수 있습니다.")
+    if recent_events(db, request, "register", 60) >= s.register_ip_max:
+        raise RATE_LIMITED
     email = normalize_email(body.email)
     if db.scalar(select(User.id).where(User.email == email)):
         raise ApiError(409, "EMAIL_TAKEN", "이미 가입된 이메일입니다.")
@@ -79,6 +93,9 @@ def register(body: RegisterRequest, request: Request, response: Response, db: Db
 def login(body: LoginRequest, request: Request, response: Response, db: Db) -> AuthResponse:
     s = get_settings()
     now = datetime.now(UTC)
+    # 같은 IP 에서 여러 계정을 대입하는 공격 차단
+    if recent_events(db, request, "login_failed", 10) >= s.login_ip_max_failures:
+        raise RATE_LIMITED
     user = db.scalar(select(User).where(User.email == normalize_email(body.email)).with_for_update())
     if not user:
         verify_password(DUMMY_HASH, body.password)  # 응답 시간으로 계정 존재를 추측하지 못하게
@@ -125,3 +142,19 @@ def logout(request: Request, response: Response, db: Db) -> None:
 @router.get("/me")
 def me(user: CurrentUser) -> UserOut:
     return user_out(user)
+
+
+@router.delete("/me", status_code=204)
+def delete_account(body: DeleteAccountRequest, request: Request, response: Response, user: CurrentUser, db: Db) -> None:
+    """회원 탈퇴: 비밀번호를 다시 확인한 뒤 계정과 모든 프로젝트·분석·업로드 코드를 삭제한다.
+    접속 기록은 법령상 보관을 위해 남기되 사용자와의 연결(user_id)은 끊는다."""
+    if not verify_password(user.password_hash, body.password):
+        log_event(db, request, "delete_failed", user)
+        db.commit()
+        raise ApiError(401, "INVALID_CREDENTIALS", "비밀번호가 올바르지 않습니다.")
+    log_event(db, request, "account_deleted", None)
+    db.delete(user)
+    db.flush()
+    delete_orphan_blobs(db)
+    db.commit()
+    response.delete_cookie(SESSION_COOKIE, path="/api")

@@ -102,11 +102,15 @@ export function inspectZipEntries(entries: ZipEntryInfo[]): Result<ZipInspection
 }
 
 /** 공개 GitHub 저장소 URL만 허용한다. */
-export function parseGithubUrl(input: string): Result<{ owner: string; repo: string; url: string }> {
+/** 공개 GitHub 저장소 URL. 브랜치는 …/tree/브랜치 로 지정한다 (서버와 같은 규칙). */
+export function parseGithubUrl(input: string): Result<{ owner: string; repo: string; branch: string | null; url: string }> {
   const v = input.trim()
-  const m = /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?\/?$/.exec(v)
-  if (!m) return { ok: false, error: 'https://github.com/소유자/저장소 형식으로 입력하세요.' }
+  const m = /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:\/tree\/([A-Za-z0-9._/-]{1,100}))?\/?$/.exec(v)
+  if (!m) return { ok: false, error: 'https://github.com/소유자/저장소 또는 …/tree/브랜치 형식으로 입력하세요.' }
   const [, owner, repo] = m
+  const branch = m[3] ? m[3].replace(/\/+$/, '') : null
   if (repo === '.' || repo === '..') return { ok: false, error: '저장소 이름이 올바르지 않습니다.' }
-  return { ok: true, value: { owner, repo, url: `https://github.com/${owner}/${repo}` } }
+  if (branch && (branch.includes('..') || /^[-/.]/.test(branch) || /(\.lock|\.)$/.test(branch) || branch.includes('//')))
+    return { ok: false, error: '브랜치 이름이 올바르지 않습니다.' }
+  return { ok: true, value: { owner, repo, branch, url: `https://github.com/${owner}/${repo}${branch ? `/tree/${branch}` : ''}` } }
 }

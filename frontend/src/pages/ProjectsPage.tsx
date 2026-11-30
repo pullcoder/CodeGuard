@@ -152,7 +152,7 @@ function NewProject() {
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 error={errors.source}
-                hint="기본 브랜치의 최신 커밋만 가져옵니다. 비공개 저장소는 지원하지 않습니다."
+                hint="기본 브랜치의 최신 커밋을 가져옵니다. 브랜치 지정: …/tree/브랜치이름. 비공개 저장소는 지원하지 않습니다."
               />
             )}
           </div>

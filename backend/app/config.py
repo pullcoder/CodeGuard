@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_lock_minutes: int = 10
     consent_version: str = "2026-11"
+    # IP 단위 요청 제한
+    login_ip_max_failures: int = 20  # 10분 동안
+    register_ip_max: int = 10  # 1시간 동안
+    # 보관 기간 (워커가 주기적으로 정리). 0 이면 삭제하지 않음
+    auth_log_retention_days: int = 365
+    analysis_retention_days: int = 0
 
     # 업로드 제한 (프론트 lib/validation.ts 와 동일)
     max_zip_bytes: int = 50 * 1024 * 1024

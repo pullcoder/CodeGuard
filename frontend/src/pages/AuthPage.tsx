@@ -96,7 +96,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                   <dt className="text-muted">보유 기간</dt>
                   <dd className="m-0">회원 탈퇴 시까지 (접속 기록은 관련 법령에 따른 기간)</dd>
                 </dl>
-                <p className="m-0 text-xs text-muted">동의하지 않을 수 있으며, 이 경우 가입할 수 없습니다.</p>
+                <p className="m-0 text-xs text-muted">
+                  동의하지 않을 수 있으며, 이 경우 가입할 수 없습니다. 자세한 내용은{' '}
+                  <Link to="/privacy" target="_blank">
+                    개인정보 처리방침
+                  </Link>
+                  을 확인하세요.
+                </p>
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} aria-invalid={!!errors.agree} />
                   위 내용에 동의합니다.

@@ -34,7 +34,7 @@ ENV_TEMPLATE_RE = re.compile(r"\.(example|sample|template|dist|defaults?)$", re.
 ENV_LINE_RE = re.compile(r"^(\s*(?:export\s+)?[A-Za-z_][\w.]*\s*=\s*)(\S.*)$")
 BLOCKED_EXTENSIONS = (".exe", ".dll", ".so", ".dylib", ".bin", ".msi", ".bat", ".cmd", ".com", ".scr", ".jar", ".class", ".pyc")
 SKIP_PARTS = {"__pycache__", "node_modules"}
-GITHUB_RE = re.compile(r"^https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100}?)(?:\.git)?/?$")
+GITHUB_RE = re.compile(r"^https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:/tree/([A-Za-z0-9._/-]{1,100}))?/?$")
 
 
 @dataclass
@@ -161,18 +161,25 @@ def read_zip(data: bytes) -> Collected:
     return Collected(strip_common_root(files), skipped)
 
 
-def parse_github_url(url: str) -> tuple[str, str, str]:
+def parse_github_url(url: str) -> tuple[str, str, str, str | None]:
+    """(owner, repo, 표시용 URL, 브랜치). https://github.com/o/r 또는 https://github.com/o/r/tree/브랜치"""
     m = GITHUB_RE.match(url.strip())
     if not m or m.group(2) in (".", ".."):
-        raise ApiError(422, "VALIDATION", "https://github.com/소유자/저장소 형식으로 입력하세요.")
-    owner, repo = m.group(1), m.group(2)
-    return owner, repo, f"https://github.com/{owner}/{repo}"
+        raise ApiError(422, "VALIDATION", "https://github.com/소유자/저장소 또는 …/tree/브랜치 형식으로 입력하세요.")
+    owner, repo, branch = m.group(1), m.group(2), m.group(3)
+    if branch is not None:
+        branch = branch.rstrip("/")
+        if ".." in branch or branch.startswith(("-", "/", ".")) or branch.endswith((".lock", ".")) or "//" in branch:
+            raise ApiError(422, "VALIDATION", "브랜치 이름이 올바르지 않습니다.")
+    display = f"https://github.com/{owner}/{repo}" + (f"/tree/{branch}" if branch else "")
+    return owner, repo, display, branch
 
 
 def clone_github(url: str) -> tuple[Collected, str]:
-    """공개 저장소의 기본 브랜치 최신 커밋만 가져온다. 훅·심볼릭 링크·자격증명 프롬프트를 비활성화한다."""
+    """공개 저장소의 지정 브랜치(없으면 기본 브랜치) 최신 커밋만 가져온다. 훅·심볼릭 링크·자격증명 프롬프트를 비활성화한다."""
     s = get_settings()
-    _, _, canonical = parse_github_url(url)
+    owner, repo, _, branch = parse_github_url(url)
+    canonical = f"https://github.com/{owner}/{repo}"
     with tempfile.TemporaryDirectory(prefix="cg-clone-") as tmp:
         dest = Path(tmp) / "repo"
         env = {
@@ -190,6 +197,7 @@ def clone_github(url: str) -> tuple[Collected, str]:
             "-c", "core.hooksPath=/dev/null",
             "-c", "credential.helper=",
             "clone", "--depth", "1", "--single-branch", "--no-tags",
+            *(["--branch", branch] if branch else []),
             "--filter", f"blob:limit={s.max_file_bytes}",
             "--", canonical + ".git", str(dest),
         ]  # fmt: skip

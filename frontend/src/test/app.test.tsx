@@ -75,6 +75,26 @@ describe('화면 흐름 (Mock API)', () => {
     await user.click(await screen.findByRole('tab', { name: '공개 GitHub 저장소' }))
     await user.type(screen.getByLabelText('저장소 URL'), 'https://gitlab.com/a/b')
     await user.click(screen.getByRole('button', { name: '프로젝트 만들기' }))
-    expect(screen.getByText('https://github.com/소유자/저장소 형식으로 입력하세요.')).toBeInTheDocument()
+    expect(screen.getByText(/https:\/\/github.com\/소유자\/저장소 또는/)).toBeInTheDocument()
+  })
+})
+
+describe('계정·개인정보', () => {
+  it('처리방침은 로그인 없이 볼 수 있다', async () => {
+    renderApp('/privacy')
+    expect(await screen.findByRole('heading', { name: '개인정보 처리방침' })).toBeInTheDocument()
+  })
+
+  it('회원 탈퇴: 확인 체크 없이는 진행하지 않고, 확인 후 로그인 화면으로 간다', async () => {
+    const user = userEvent.setup()
+    renderApp('/login')
+    await user.click(await screen.findByRole('button', { name: '데모 계정으로 시작' }))
+    await user.click(await screen.findByRole('link', { name: 'demo@codeguard.dev' }))
+    await user.type(await screen.findByLabelText('비밀번호 확인'), 'Guard!pass2026')
+    await user.click(screen.getByRole('button', { name: '계정 삭제' }))
+    expect(screen.getByText('삭제 내용을 확인하고 체크하세요.')).toBeInTheDocument()
+    await user.click(screen.getByLabelText(/모든 데이터를 삭제합니다/))
+    await user.click(screen.getByRole('button', { name: '계정 삭제' }))
+    expect(await screen.findByRole('heading', { name: '로그인' })).toBeInTheDocument()
   })
 })

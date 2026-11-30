@@ -22,7 +22,7 @@
 | 400 | 잘못된 파일·저장소 (`INVALID_FILE`, `INVALID_ZIP`, `NO_SOURCE`, `INVALID_REPO`, `CLONE_FAILED`) |
 | 401 | 인증 필요·실패 (`UNAUTHORIZED`, `INVALID_CREDENTIALS`) |
 | 403 | CSRF 헤더 누락 (`CSRF`) |
-| 429 | 로그인 실패 반복으로 잠김 (`ACCOUNT_LOCKED`) |
+| 429 | 로그인 실패 반복으로 잠김 (`ACCOUNT_LOCKED`), IP 단위 요청 초과 (`RATE_LIMITED`) |
 | 404 | 없음 **또는 다른 사용자의 리소스** (존재 여부를 노출하지 않음) |
 | 409 | 상태 충돌 (`EMAIL_TAKEN`, `NAME_TAKEN`, `NO_SOURCE`, `ALREADY_RUNNING`, `NOT_RUNNING`, `NO_PATCH`, `PATCH_CONFLICT`) |
 | 422 | 입력 검증 실패 (`VALIDATION`, `CONSENT_REQUIRED`) |
@@ -34,6 +34,7 @@
 | POST | `/auth/register` | `{ email, password, agreePrivacy: true }` | 201 `AuthResponse` + 쿠키 |
 | POST | `/auth/login` | `{ email, password }` | `AuthResponse` + 쿠키 |
 | POST | `/auth/logout` | — | 204 (서버 세션 삭제) |
+| DELETE | `/auth/me` | `{ password }` | 204 (회원 탈퇴: 모든 데이터 삭제) |
 | GET | `/auth/me` | — | `User` |
 | GET | `/meta` | — | `{ aiAvailable, model, semgrep, ruleset, consentVersion }` (인증 불필요) |
 
@@ -64,25 +65,27 @@
 - `.env` 계열은 값을 `***MASKED***`로 바꿔 저장
 - 최상위 공통 폴더 하나는 벗김 (그 폴더가 Python 패키지면 유지)
 - `SourceFile.language`: `python | requirements | toml | yaml | ini | dockerfile | env`
-- GitHub: `https://github.com/{owner}/{repo}` 형식의 공개 저장소만. 기본 브랜치 `--depth 1` clone 후 ZIP과 같은 검증
+- GitHub: `https://github.com/{owner}/{repo}` 또는 `…/tree/{branch}` 형식의 공개 저장소만. 해당 브랜치(없으면 기본 브랜치) `--depth 1` clone 후 ZIP과 같은 검증
 
 ## 분석
 
 | Method | Path | 요청 | 응답 |
 |---|---|---|---|
 | GET | `/projects/{projectId}/analyses` | — | `Analysis[]` (최신순) |
-| POST | `/projects/{projectId}/analyses` | `{ aiReview: boolean }` | `Analysis` (`PENDING`) |
+| POST | `/projects/{projectId}/analyses` | `{ aiReview: boolean, generateTests?: boolean }` | `Analysis` (`PENDING`) |
 | GET | `/analyses/{analysisId}` | — | `Analysis` |
 | POST | `/analyses/{analysisId}/cancel` | — | `Analysis` (`CANCELLED`) |
 | GET | `/analyses/{analysisId}/files` | — | `SourceFile[]` (분석 시점 스냅샷) |
 | GET | `/analyses/{analysisId}/files/{fileId}/content` | — | `FileContent` |
 | GET | `/analyses/{analysisId}/issues` | — | `Issue[]` |
 | GET | `/analyses/{analysisId}/comparison` | — | `AnalysisComparison \| null` |
+| GET | `/analyses/{analysisId}/tests` | — | `{ summary: TestSummary, cases: TestCase[] }` |
 
 - 프로젝트당 진행 중인 분석은 하나만 허용 (`409 ALREADY_RUNNING`).
 - 서버에 LLM이 설정되지 않았으면 `aiReview`는 무시되고 `AI_ANALYSIS` 단계를 건너뛴다 (`toolVersions.model = null`).
 - 분석 완료 전에는 `issues`가 빈 배열이다.
-- 상태: `PENDING → PREPROCESSING → STATIC_ANALYSIS → AI_ANALYSIS(aiReview일 때) → COMPLETED | FAILED | CANCELLED`
+- 상태: `PENDING → PREPROCESSING → STATIC_ANALYSIS → AI_ANALYSIS(aiReview) → TEST_GENERATION → TEST_EXECUTION(generateTests) → COMPLETED | FAILED | CANCELLED`
+- `generateTests`: LLM 이 함수별 pytest 를 만들고 테스트 러너 샌드박스(네트워크 차단)에서 실행. `Analysis.testCoverage`는 대상 파일 라인 커버리지(%)
 - 프론트는 진행 중일 때 `GET /analyses/{id}`를 1초 간격으로 폴링한다.
 - `comparison`은 제안 적용 재분석(`parentAnalysisId` 있음)이 완료된 경우에만 값이 있다. 이슈 비교는 `fingerprint` 기준.
 
@@ -134,9 +137,20 @@ interface Issue {
   aiReview: {
     cause: string; impact: string; condition: string; recommendation: string
     confidence: 'low' | 'medium' | 'high'; modelName: string
+    falsePositiveLikely: boolean   // AI 가 오탐으로 판단
     patch: { lineStart: number; lineEnd: number; original: string[]; replacement: string[] } | null
   } | null
 }
+
+interface TestCase {
+  id: string; analysisId: string; fileId: string; path: string
+  function: string; lineStart: number; lineEnd: number; framework: 'pytest'
+  code: string; rationale: string; modelName: string
+  status: 'passed' | 'failed' | 'error' | 'not_run'
+  testsTotal: number; testsPassed: number; testsFailed: number; testsError: number
+  durationMs: number; coverage: number | null; output: string
+}
+interface TestSummary { generated; passed; failed; error; notRun; testsTotal; testsPassed: number; coverage: number | null }
 
 interface AnalysisComparison { baseAnalysisId: string; resolved: Issue[]; introduced: Issue[]; unchanged: number }
 ```

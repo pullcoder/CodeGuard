@@ -44,6 +44,7 @@ describe('parseGithubUrl', () => {
     ['https://github.com/owner/repo', 'https://github.com/owner/repo'],
     ['https://github.com/owner/repo.git', 'https://github.com/owner/repo'],
     ['https://github.com/o-1/my.repo_x/', 'https://github.com/o-1/my.repo_x'],
+    ['https://github.com/o/r/tree/feature/x', 'https://github.com/o/r/tree/feature/x'],
   ])('허용: %s', (input, url) => {
     const r = parseGithubUrl(input)
     expect(r.ok && r.value.url).toBe(url)
@@ -52,7 +53,7 @@ describe('parseGithubUrl', () => {
     'http://github.com/a/b',
     'https://gitlab.com/a/b',
     'https://github.com/a',
-    'https://github.com/a/b/tree/main',
+    'https://github.com/a/b/tree/../x',
     'https://github.com.evil.com/a/b',
     'https://github.com/a/..',
     'git@github.com:a/b.git',

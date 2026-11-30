@@ -101,10 +101,10 @@ async def upload_zip(project_id: str, file: UploadFile, user: CurrentUser, db: D
 @router.post("/{project_id}/github")
 async def import_github(project_id: str, body: GithubImportRequest, user: CurrentUser, db: Db) -> ProjectOut:
     p = own_project(db, user, project_id)
-    _, _, canonical = sources.parse_github_url(body.url)
-    collected, commit = await run_in_threadpool(sources.clone_github, canonical)
+    _, _, display, _ = sources.parse_github_url(body.url)
+    collected, commit = await run_in_threadpool(sources.clone_github, display)
     sources.replace_project_files(db, p, collected)
-    p.source_type, p.source_name, p.source_commit = "github", canonical, commit[:7]
+    p.source_type, p.source_name, p.source_commit = "github", display, commit[:7]
     db.commit()
     return one(db, p)
 

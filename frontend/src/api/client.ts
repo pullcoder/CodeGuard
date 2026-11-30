@@ -20,6 +20,8 @@ export interface ApiClient {
   register(email: string, password: string, agreePrivacy: boolean): Promise<AuthResponse>
   login(email: string, password: string): Promise<AuthResponse>
   logout(): Promise<void>
+  /** 회원 탈퇴: 비밀번호 확인 후 계정과 모든 데이터를 삭제 */
+  deleteAccount(password: string): Promise<void>
   me(): Promise<User>
   meta(): Promise<Meta>
 

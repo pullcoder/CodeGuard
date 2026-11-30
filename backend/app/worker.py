@@ -16,6 +16,7 @@ from .analysis import pipeline
 from .analysis.semgrep import SandboxError
 from .config import get_settings
 from .db import SessionLocal
+from .maintenance import run_cleanup
 from .models import AnalysisJob, utcnow
 from .schemas import RUNNING
 
@@ -117,10 +118,17 @@ def main() -> None:
     signal.signal(signal.SIGINT, stop)
     log.info("worker started (sandbox=%s)", s.sandbox_mode)
     last_recover = 0.0
+    last_cleanup = 0.0
     while not _stop:
         if time.monotonic() - last_recover > 60:
             recover_stale()
             last_recover = time.monotonic()
+        if time.monotonic() - last_cleanup > 3600:
+            try:
+                run_cleanup()
+            except Exception:
+                log.exception("cleanup failed")
+            last_cleanup = time.monotonic()
         if not run_once():
             time.sleep(s.worker_poll_seconds)
 

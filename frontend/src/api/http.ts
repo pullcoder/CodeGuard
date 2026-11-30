@@ -38,6 +38,7 @@ export const httpApi: ApiClient = {
   register: (email, password, agreePrivacy) => request('POST', '/auth/register', { email, password, agreePrivacy }),
   login: (email, password) => request('POST', '/auth/login', { email, password }),
   logout: () => request('POST', '/auth/logout'),
+  deleteAccount: (password) => request('DELETE', '/auth/me', { password }),
   me: () => request('GET', '/auth/me'),
   meta: () => request('GET', '/meta'),
 

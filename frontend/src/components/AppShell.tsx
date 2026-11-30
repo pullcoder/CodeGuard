@@ -49,7 +49,9 @@ export function AppShell() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           {USE_MOCK && <span className="border border-line px-1.5 font-mono text-[11px] text-muted" title="브라우저 내 가짜 백엔드로 동작 중">mock api</span>}
-          <span className="font-mono text-xs text-muted">{user?.email}</span>
+          <NavLink to="/account" className="font-mono text-xs text-muted no-underline hover:text-text" title="계정 설정">
+            {user?.email}
+          </NavLink>
           <ThemeToggle />
           <Button variant="ghost" size="sm" onClick={logout}>
             로그아웃
