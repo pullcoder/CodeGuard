@@ -80,7 +80,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               error={errors.password}
-              hint={isRegister ? '대·소문자, 숫자, 특수문자 중 3종류 8자 이상 또는 2종류 10자 이상' : undefined}
+              hint={isRegister ? '예: 소문자+숫자+특수문자 8자 이상 (대문자는 선택). 2종류만 쓰면 10자 이상.' : undefined}
             />
             {isRegister && (
               <Field label="비밀번호 확인" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errors.confirm} />

@@ -47,7 +47,7 @@ def validate_password(pw: str, email: str = "") -> str | None:
         return "비밀번호는 128자 이하여야 합니다."
     n = password_classes(pw)
     if not ((n >= 3 and len(pw) >= 8) or (n >= 2 and len(pw) >= 10)):
-        return "영문 대·소문자, 숫자, 특수문자 중 3종류 이상 8자 이상 또는 2종류 이상 10자 이상이어야 합니다."
+        return "8자 이상이면 3종류(예: 소문자+숫자+특수문자), 10자 이상이면 2종류를 섞어야 합니다. 대문자는 필수가 아닙니다."
     local = email.split("@")[0].lower()
     if len(local) >= 4 and local in pw.lower():
         return "비밀번호에 이메일 아이디를 포함할 수 없습니다."

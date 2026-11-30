@@ -40,7 +40,7 @@ describe('화면 흐름 (Mock API)', () => {
     await user.type(screen.getByLabelText('비밀번호 확인'), 'other')
     await user.click(screen.getByRole('button', { name: '가입하기' }))
     expect(screen.getByText('이메일 형식이 올바르지 않습니다.')).toBeInTheDocument()
-    expect(screen.getByText(/3종류 이상 8자 이상/)).toBeInTheDocument()
+    expect(screen.getByText(/대문자는 필수가 아닙니다/)).toBeInTheDocument()
     expect(screen.getByText('개인정보 수집·이용에 동의해야 합니다.')).toBeInTheDocument()
     expect(screen.getByText('비밀번호가 일치하지 않습니다.')).toBeInTheDocument()
   })

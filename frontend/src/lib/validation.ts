@@ -34,7 +34,7 @@ export function validatePassword(pw: string, email = ''): string | null {
   if (pw.length > 128) return '비밀번호는 128자 이하여야 합니다.'
   const n = passwordClasses(pw)
   if (!((n >= 3 && pw.length >= 8) || (n >= 2 && pw.length >= 10)))
-    return '영문 대·소문자, 숫자, 특수문자 중 3종류 이상 8자 이상 또는 2종류 이상 10자 이상이어야 합니다.'
+    return '8자 이상이면 3종류(예: 소문자+숫자+특수문자), 10자 이상이면 2종류를 섞어야 합니다. 대문자는 필수가 아닙니다.'
   const local = email.split('@')[0].toLowerCase()
   if (local.length >= 4 && pw.toLowerCase().includes(local)) return '비밀번호에 이메일 아이디를 포함할 수 없습니다.'
   return null
