@@ -325,11 +325,11 @@ def test_lenient_findings_schema():
     data = {
         "findings": [
             {"line_start": 3, "line_end": 3, "severity": "medium", "title": "0으로 나누기", "message": "size=0", "cwe": 369},
-            *[{"line_start": 1, "line_end": 1, "severity": "CRITICAL", "title": "t", "message": "m"}] * 6,
+            *[{"line_start": 1, "line_end": 1, "severity": "CRITICAL", "title": "t", "message": "m"}] * 12,
         ]
     }
     parsed = llm.FindingsIn.model_validate(data)
-    assert len(parsed.findings) == 5
+    assert len(parsed.findings) == 10  # 파싱 상한. 범위별 상한(추가 탐지 5, 전체 10)은 find_extra 에서 적용
     assert parsed.findings[0].severity == "MEDIUM" and parsed.findings[0].cwe == "CWE-369" and parsed.findings[0].review is None
     assert parsed.findings[1].severity == "HIGH"
 
