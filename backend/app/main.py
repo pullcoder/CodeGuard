@@ -9,6 +9,7 @@ from .errors import install_handlers
 from .routers import analyses, auth, projects
 from .schemas import MetaOut
 
+
 class _SkipHealthLog(logging.Filter):
     """상태 확인 요청은 접근 로그에서 제외한다 (로그가 묻히지 않도록)."""
 
