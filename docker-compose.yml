@@ -26,6 +26,9 @@ services:
       CG_LLM_BASE_URL: ${CG_LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       CG_LLM_MODEL: ${CG_LLM_MODEL:-}
       CG_LLM_API_KEY: ${CG_LLM_API_KEY:-}
+      CG_LLM_TIMEOUT: ${CG_LLM_TIMEOUT:-120}
+      CG_LLM_MAX_REVIEWS: ${CG_LLM_MAX_REVIEWS:-40}
+      CG_LLM_MAX_SCAN_FILES: ${CG_LLM_MAX_SCAN_FILES:-20}
       CG_SANDBOX_IMAGE: semgrep/semgrep:1.97.0
     depends_on:
       db:

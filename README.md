@@ -41,7 +41,7 @@ http://localhost:8080 에 접속해 회원가입 후 사용합니다. 첫 분석
 
 | 사용 | 설정 |
 |---|---|
-| 로컬 Ollama | `CG_LLM_PROVIDER=openai_compatible`, `CG_LLM_BASE_URL=http://host.docker.internal:11434/v1`, `CG_LLM_MODEL=qwen2.5-coder:14b` |
+| 로컬 Ollama (GPU 8GB) | `CG_LLM_PROVIDER=openai_compatible`, `CG_LLM_BASE_URL=http://host.docker.internal:11434/v1`, `CG_LLM_MODEL=qwen2.5-coder:7b`, `CG_LLM_MAX_REVIEWS=15`, `CG_LLM_MAX_SCAN_FILES=8` |
 | OpenAI | `CG_LLM_PROVIDER=openai_compatible`, `CG_LLM_BASE_URL=https://api.openai.com/v1`, `CG_LLM_MODEL=<모델명>`, `CG_LLM_API_KEY=<키>` |
 
 설정하지 않으면 정적 분석(Semgrep)만 수행하고 화면의 AI 옵션이 비활성화됩니다.
