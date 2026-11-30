@@ -1,0 +1,150 @@
+// 프론트엔드와 백엔드(FastAPI)가 공유하는 API 계약.
+// docs/API.md 와 동일하게 유지한다.
+
+export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO'
+export const SEVERITIES: Severity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO']
+
+export type AnalysisStatus =
+  | 'PENDING'
+  | 'PREPROCESSING'
+  | 'STATIC_ANALYSIS'
+  | 'AI_ANALYSIS'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED'
+
+export const RUNNING_STATUSES: AnalysisStatus[] = ['PENDING', 'PREPROCESSING', 'STATIC_ANALYSIS', 'AI_ANALYSIS']
+export const isRunning = (s: AnalysisStatus) => RUNNING_STATUSES.includes(s)
+
+export type IssueSource = 'semgrep' | 'llm'
+export type Triage = 'open' | 'false_positive'
+
+export interface User {
+  id: string
+  email: string
+  createdAt: string
+}
+
+export interface AuthResponse {
+  accessToken: string
+  user: User
+}
+
+export type ProjectSource = { type: 'zip'; fileName: string } | { type: 'github'; url: string; commit: string }
+
+export type SeverityCounts = Record<Severity, number>
+
+export interface AnalysisSummary {
+  id: string
+  number: number
+  status: AnalysisStatus
+  createdAt: string
+  severityCounts: SeverityCounts
+  issueCount: number
+}
+
+export interface Project {
+  id: string
+  name: string
+  description: string
+  language: 'python'
+  source: ProjectSource | null
+  fileCount: number
+  lineCount: number
+  createdAt: string
+  updatedAt: string
+  latestAnalysis: AnalysisSummary | null
+}
+
+export interface CreateProjectRequest {
+  name: string
+  description?: string
+}
+
+export interface SourceFile {
+  id: string
+  path: string
+  language: string
+  checksum: string
+  size: number
+  lineCount: number
+}
+
+export interface FileContent {
+  fileId: string
+  path: string
+  content: string
+}
+
+export interface AnalysisOptions {
+  aiReview: boolean
+}
+
+export interface Analysis {
+  id: string
+  projectId: string
+  number: number
+  status: AnalysisStatus
+  options: AnalysisOptions
+  createdAt: string
+  startedAt: string | null
+  completedAt: string | null
+  durationMs: number | null
+  severityCounts: SeverityCounts
+  issueCount: number
+  sourceCounts: Record<IssueSource, number>
+  fileCount: number
+  toolVersions: { semgrep: string; ruleset: string; model: string | null }
+  error: string | null
+  /** 제안 적용 후 재분석인 경우 원래 분석 */
+  parentAnalysisId: string | null
+  /** 재분석에 적용한 이슈 */
+  appliedIssueId: string | null
+}
+
+export interface SuggestedPatch {
+  lineStart: number
+  lineEnd: number
+  original: string[]
+  replacement: string[]
+}
+
+export interface AiReview {
+  cause: string
+  impact: string
+  condition: string
+  recommendation: string
+  confidence: 'low' | 'medium' | 'high'
+  modelName: string
+  patch: SuggestedPatch | null
+}
+
+export interface Issue {
+  id: string
+  analysisId: string
+  fileId: string
+  path: string
+  ruleId: string
+  source: IssueSource
+  severity: Severity
+  cwe: string | null
+  title: string
+  message: string
+  lineStart: number
+  lineEnd: number
+  fingerprint: string
+  triage: Triage
+  aiReview: AiReview | null
+}
+
+export interface AnalysisComparison {
+  baseAnalysisId: string
+  resolved: Issue[]
+  introduced: Issue[]
+  unchanged: number
+}
+
+export interface ApiErrorBody {
+  code: string
+  message: string
+}

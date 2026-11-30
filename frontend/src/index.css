@@ -1,0 +1,156 @@
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+@import '@fontsource-variable/jetbrains-mono';
+@import 'tailwindcss';
+
+/*
+ * 디자인 토큰: 무채색 바탕 + 심각도 5색.
+ * 라이트/다크는 <html data-theme="..."> 로 전환한다.
+ */
+:root {
+  --bg: #f4f4f2;
+  --panel: #ffffff;
+  --line: #e2e2de;
+  --text: #1a1a19;
+  --muted: #5e5e5a;
+  --subtle: #eeeeeb;
+  --sel: #e8eefb;
+  --ink: #1a1a19;
+  --onink: #ffffff;
+  --focus: #2457c5;
+
+  --crit: #b3261e;
+  --crit-bg: #fbe9e7;
+  --high: #b4440b;
+  --high-bg: #fceee4;
+  --med: #8a5a00;
+  --med-bg: #fbf3dc;
+  --low: #2457c5;
+  --low-bg: #e8eefb;
+  --info: #5e5e5a;
+  --info-bg: #eeeeeb;
+
+  --ok: #1e6b3a;
+  --ok-bg: #e6f2ea;
+  --add: #e6f2ea;
+  --add-t: #1e6b3a;
+  --del: #fbeaea;
+  --del-t: #9b2c2c;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #0f0f10;
+  --panel: #161618;
+  --line: #2a2a2e;
+  --text: #e9e9e6;
+  --muted: #a0a09b;
+  --subtle: #1e1e21;
+  --sel: #1c2740;
+  --ink: #e9e9e6;
+  --onink: #111112;
+  --focus: #8db3ff;
+
+  --crit: #ff8a80;
+  --crit-bg: #3a1714;
+  --high: #ffa366;
+  --high-bg: #3a2112;
+  --med: #f2c94c;
+  --med-bg: #33290f;
+  --low: #8db3ff;
+  --low-bg: #17233d;
+  --info: #a0a09b;
+  --info-bg: #1e1e21;
+
+  --ok: #7fd49b;
+  --ok-bg: #10291a;
+  --add: #10291a;
+  --add-t: #7fd49b;
+  --del: #33171a;
+  --del-t: #ff9c9c;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-sel: var(--sel);
+  --color-ink: var(--ink);
+  --color-onink: var(--onink);
+  --color-focus: var(--focus);
+  --color-crit: var(--crit);
+  --color-crit-bg: var(--crit-bg);
+  --color-high: var(--high);
+  --color-high-bg: var(--high-bg);
+  --color-med: var(--med);
+  --color-med-bg: var(--med-bg);
+  --color-low: var(--low);
+  --color-low-bg: var(--low-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-add: var(--add);
+  --color-add-t: var(--add-t);
+  --color-del: var(--del);
+  --color-del-t: var(--del-t);
+
+  --font-sans: 'Pretendard Variable', Pretendard, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-xs: 2px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  a {
+    color: var(--low);
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  /* 코드에서 -> 같은 문자 조합이 합자로 바뀌지 않도록 */
+  code,
+  pre,
+  .font-mono {
+    font-variant-ligatures: none;
+    font-feature-settings: 'calt' 0, 'liga' 0;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  .app-root,
+  .app-scroll {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}

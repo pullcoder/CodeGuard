@@ -1,0 +1,251 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, isRunning, type Analysis, type Project, type SourceFile } from '../api'
+import { SeverityBar } from '../components/SeverityBar'
+import { Button, Empty, ErrorState, Field, Loading, Panel, StatusBadge, TextArea } from '../components/ui'
+import { cx } from '../lib/styles'
+import { formatBytes, formatCount, formatDateTime, formatDuration } from '../lib/format'
+import { validateProjectName } from '../lib/validation'
+
+function AnalysisTable({ analyses }: { analyses: Analysis[] }) {
+  if (analyses.length === 0) return <Empty title="아직 분석 이력이 없습니다">오른쪽 위 ‘분석 실행’으로 첫 분석을 시작하세요.</Empty>
+  const byId = new Map(analyses.map((a) => [a.id, a]))
+  const th = 'border-b border-line px-4 py-2.5 text-left text-xs font-medium text-muted'
+  const td = 'border-b border-line px-4 py-3'
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[760px] border-collapse">
+        <thead>
+          <tr>
+            <th className={th}>분석</th>
+            <th className={th}>상태</th>
+            <th className={th}>시작</th>
+            <th className={cx(th, 'text-right')}>소요</th>
+            <th className={cx(th, 'w-56')}>이슈 분포</th>
+            <th className={cx(th, 'text-right')}>이슈</th>
+          </tr>
+        </thead>
+        <tbody>
+          {analyses.map((a) => {
+            const parent = a.parentAnalysisId ? byId.get(a.parentAnalysisId) : null
+            return (
+              <tr key={a.id} className="hover:bg-bg">
+                <td className={td}>
+                  <Link to={`/analyses/${a.id}`} className="font-mono font-medium text-text no-underline hover:underline">
+                    #{a.number}
+                  </Link>
+                  <div className="text-[11px] text-muted">
+                    {parent ? `제안 적용 재분석 · #${parent.number} 기반` : a.options.aiReview ? 'Semgrep + AI 리뷰' : 'Semgrep만'}
+                  </div>
+                </td>
+                <td className={td}>
+                  <StatusBadge status={a.status} />
+                </td>
+                <td className={cx(td, 'font-mono text-xs text-muted')}>{formatDateTime(a.createdAt)}</td>
+                <td className={cx(td, 'text-right font-mono text-xs text-muted')}>{formatDuration(a.durationMs)}</td>
+                <td className={td}>{a.status === 'COMPLETED' ? <SeverityBar counts={a.severityCounts} /> : <span className="text-muted">—</span>}</td>
+                <td className={cx(td, 'text-right font-mono')}>{a.status === 'COMPLETED' ? a.issueCount : '—'}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function FileTable({ files }: { files: SourceFile[] }) {
+  if (files.length === 0) return <Empty title="등록된 소스 파일이 없습니다" />
+  const th = 'border-b border-line px-4 py-2.5 text-left text-xs font-medium text-muted'
+  const td = 'border-b border-line px-4 py-2 font-mono text-xs'
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[640px] border-collapse">
+        <thead>
+          <tr>
+            <th className={th}>경로</th>
+            <th className={cx(th, 'text-right')}>줄</th>
+            <th className={cx(th, 'text-right')}>크기</th>
+            <th className={th}>체크섬</th>
+          </tr>
+        </thead>
+        <tbody>
+          {files.map((f) => (
+            <tr key={f.id}>
+              <td className={td}>{f.path}</td>
+              <td className={cx(td, 'text-right text-muted')}>{f.lineCount}</td>
+              <td className={cx(td, 'text-right text-muted')}>{formatBytes(f.size)}</td>
+              <td className={cx(td, 'text-muted')}>{f.checksum.slice(0, 12)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function EditProject({ project, onClose }: { project: Project; onClose: () => void }) {
+  const qc = useQueryClient()
+  const [name, setName] = useState(project.name)
+  const [description, setDescription] = useState(project.description)
+  const [err, setErr] = useState<string | null>(null)
+  const m = useMutation({
+    mutationFn: () => api.updateProject(project.id, { name, description }),
+    onSuccess: (p) => {
+      qc.setQueryData(['project', p.id], p)
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      onClose()
+    },
+  })
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    const v = validateProjectName(name)
+    setErr(v)
+    if (!v) m.mutate()
+  }
+  return (
+    <Panel className="p-4">
+      <form onSubmit={submit} noValidate className="flex flex-col gap-3">
+        <Field label="프로젝트 이름" value={name} onChange={(e) => setName(e.target.value)} error={err} />
+        <TextArea label="설명" value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} />
+        {m.isError && (
+          <p role="alert" className="m-0 text-crit">
+            {(m.error as Error).message}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <Button type="submit" variant="primary" disabled={m.isPending}>
+            저장
+          </Button>
+          <Button onClick={onClose}>취소</Button>
+        </div>
+      </form>
+    </Panel>
+  )
+}
+
+export function ProjectDetailPage() {
+  const { projectId = '' } = useParams()
+  const nav = useNavigate()
+  const qc = useQueryClient()
+  const [tab, setTab] = useState<'analyses' | 'files'>('analyses')
+  const [aiReview, setAiReview] = useState(true)
+  const [editing, setEditing] = useState(false)
+
+  const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.getProject(projectId) })
+  const analyses = useQuery({
+    queryKey: ['analyses', projectId],
+    queryFn: () => api.listAnalyses(projectId),
+    refetchInterval: (q) => (q.state.data?.some((a) => isRunning(a.status)) ? 1500 : false),
+  })
+  const files = useQuery({ queryKey: ['files', projectId], queryFn: () => api.listFiles(projectId), enabled: tab === 'files' })
+
+  const start = useMutation({
+    mutationFn: () => api.createAnalysis(projectId, { aiReview }),
+    onSuccess: (a) => {
+      qc.invalidateQueries({ queryKey: ['analyses', projectId] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      nav(`/analyses/${a.id}`)
+    },
+  })
+  const remove = useMutation({
+    mutationFn: () => api.deleteProject(projectId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      nav('/projects', { replace: true })
+    },
+  })
+
+  if (project.isPending) return <Loading />
+  if (project.isError) return <ErrorState error={project.error} onRetry={() => project.refetch()} />
+  const p = project.data
+  const running = analyses.data?.some((a) => isRunning(a.status)) ?? false
+
+  function confirmDelete() {
+    if (window.confirm(`‘${p.name}’ 프로젝트와 모든 분석 이력을 삭제합니다. 되돌릴 수 없습니다.`)) remove.mutate()
+  }
+
+  const tabBtn = (t: typeof tab, label: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab === t}
+      onClick={() => setTab(t)}
+      className={cx('h-9 border-0 border-b-2 bg-transparent px-3', tab === t ? 'border-text font-medium text-text' : 'border-transparent text-muted')}
+    >
+      {label}
+    </button>
+  )
+
+  return (
+    <main className="mx-auto box-border flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
+      <nav aria-label="경로" className="flex gap-1.5 text-muted">
+        <Link to="/projects" className="text-muted no-underline hover:underline">
+          프로젝트
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span className="text-text">{p.name}</span>
+      </nav>
+
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="m-0 text-[22px] font-semibold tracking-tight">{p.name}</h1>
+          {p.description && <p className="m-0 text-muted">{p.description}</p>}
+          <div className="flex flex-wrap gap-x-4 font-mono text-xs text-muted">
+            <span>python</span>
+            <span>
+              {p.fileCount} files · {formatCount(p.lineCount)} loc
+            </span>
+            <span>
+              {p.source?.type === 'github' ? (
+                <>
+                  {p.source.url.replace('https://', '')} @ {p.source.commit}
+                </>
+              ) : p.source?.type === 'zip' ? (
+                p.source.fileName
+              ) : (
+                '소스 없음'
+              )}
+            </span>
+          </div>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 text-muted">
+            <input type="checkbox" checked={aiReview} onChange={(e) => setAiReview(e.target.checked)} />
+            AI 리뷰 포함
+          </label>
+          <Button variant="primary" onClick={() => start.mutate()} disabled={start.isPending || running || p.fileCount === 0}>
+            {running ? '분석 진행 중' : '분석 실행'}
+          </Button>
+          <Button onClick={() => setEditing((v) => !v)}>수정</Button>
+          <Button variant="danger" onClick={confirmDelete} disabled={remove.isPending}>
+            삭제
+          </Button>
+        </div>
+      </div>
+      {(start.isError || remove.isError) && (
+        <p role="alert" className="m-0 bg-crit-bg px-3 py-2 text-crit">
+          {((start.error ?? remove.error) as Error).message}
+        </p>
+      )}
+      {editing && <EditProject project={p} onClose={() => setEditing(false)} />}
+
+      <Panel>
+        <div role="tablist" aria-label="프로젝트 정보" className="flex border-b border-line px-2">
+          {tabBtn('analyses', `분석 이력${analyses.data ? ` ${analyses.data.length}` : ''}`)}
+          {tabBtn('files', `파일 ${p.fileCount}`)}
+        </div>
+        {tab === 'analyses' ? (
+          analyses.isPending ? <Loading /> : analyses.isError ? <ErrorState error={analyses.error} onRetry={() => analyses.refetch()} /> : <AnalysisTable analyses={analyses.data} />
+        ) : files.isPending ? (
+          <Loading />
+        ) : files.isError ? (
+          <ErrorState error={files.error} onRetry={() => files.refetch()} />
+        ) : (
+          <FileTable files={files.data} />
+        )}
+      </Panel>
+    </main>
+  )
+}
