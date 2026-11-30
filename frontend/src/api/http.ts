@@ -61,6 +61,7 @@ export const httpApi: ApiClient = {
   listAnalysisFiles: (id) => request('GET', `/analyses/${enc(id)}/files`),
   getAnalysisFileContent: (id, fileId) => request('GET', `/analyses/${enc(id)}/files/${enc(fileId)}/content`),
   listIssues: (id) => request('GET', `/analyses/${enc(id)}/issues`),
+  listTests: (id) => request('GET', `/analyses/${enc(id)}/tests`),
   updateIssueTriage: (issueId, triage) => request('PATCH', `/issues/${enc(issueId)}`, { triage }),
   applySuggestion: (issueId) => request('POST', `/issues/${enc(issueId)}/apply-suggestion`),
   compareWithParent: (id) => request('GET', `/analyses/${enc(id)}/comparison`),

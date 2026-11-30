@@ -6,7 +6,7 @@ from collections import defaultdict
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import AnalysisFile, AnalysisJob, AnalysisResult, Project, SourceFile
+from ..models import AnalysisFile, AnalysisJob, AnalysisResult, Project, SourceFile, TestCase
 from ..schemas import (
     SEVERITIES,
     AiReviewOut,
@@ -17,6 +17,9 @@ from ..schemas import (
     Patch,
     ProjectOut,
     SourceFileOut,
+    TestCaseOut,
+    TestsOut,
+    TestSummaryOut,
     ToolVersions,
 )
 from .sources import file_language
@@ -53,7 +56,7 @@ def analysis_out(job: AnalysisJob, st: dict) -> AnalysisOut:
         project_id=str(job.project_id),
         number=job.number,
         status=job.status,  # type: ignore[arg-type]
-        options=AnalysisOptions(ai_review=bool(job.options.get("aiReview", True))),
+        options=AnalysisOptions(ai_review=bool(job.options.get("aiReview", True)), generate_tests=bool(job.options.get("generateTests", False))),
         created_at=job.created_at,
         started_at=job.started_at,
         completed_at=job.completed_at,
@@ -64,6 +67,7 @@ def analysis_out(job: AnalysisJob, st: dict) -> AnalysisOut:
         file_count=st["files"],
         tool_versions=ToolVersions(semgrep=job.semgrep_version, ruleset=job.ruleset_version, model=job.model_name),
         error=job.error,
+        test_coverage=job.test_coverage,
         parent_analysis_id=str(job.parent_id) if job.parent_id else None,
         applied_issue_id=str(job.applied_issue_id) if job.applied_issue_id else None,
     )
@@ -141,6 +145,7 @@ def issue_out(r: AnalysisResult) -> IssueOut:
             confidence=rv.confidence,  # type: ignore[arg-type]
             model_name=rv.model_name,
             patch=Patch.model_validate(rv.patch) if rv.patch else None,
+            false_positive_likely=rv.false_positive_likely,
         )
     return IssueOut(
         id=str(r.id),
@@ -159,3 +164,41 @@ def issue_out(r: AnalysisResult) -> IssueOut:
         triage=r.triage,  # type: ignore[arg-type]
         ai_review=review,
     )
+
+
+def tests_out(job: AnalysisJob, cases: list[TestCase]) -> TestsOut:
+    outs = [
+        TestCaseOut(
+            id=str(c.id),
+            analysis_id=str(c.job_id),
+            file_id=str(c.file_id),
+            path=c.file.path,
+            function=c.function,
+            line_start=c.line_start,
+            line_end=c.line_end,
+            framework=c.framework,
+            code=c.code,
+            rationale=c.rationale,
+            model_name=c.model_name,
+            status=c.status,  # type: ignore[arg-type]
+            tests_total=c.tests_total,
+            tests_passed=c.tests_passed,
+            tests_failed=c.tests_failed,
+            tests_error=c.tests_error,
+            duration_ms=c.duration_ms,
+            coverage=c.coverage,
+            output=c.output,
+        )
+        for c in sorted(cases, key=lambda c: (c.file.path, c.line_start))
+    ]
+    summary = TestSummaryOut(
+        generated=len(outs),
+        passed=sum(c.status == "passed" for c in outs),
+        failed=sum(c.status == "failed" for c in outs),
+        error=sum(c.status == "error" for c in outs),
+        not_run=sum(c.status == "not_run" for c in outs),
+        tests_total=sum(c.tests_total for c in outs),
+        tests_passed=sum(c.tests_passed for c in outs),
+        coverage=job.test_coverage,
+    )
+    return TestsOut(summary=summary, cases=outs)

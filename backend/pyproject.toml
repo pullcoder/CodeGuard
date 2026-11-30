@@ -32,6 +32,8 @@ ignore = ["S101", "S603", "S607", "B008"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "E501"]
+# 샌드박스 컨테이너 안에서만 실행: /tmp 는 컨테이너 전용 tmpfs, XML 은 샌드박스 내부에서 생성된 것
+"sandbox/*" = ["S108", "S314"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -9,6 +9,7 @@ import type {
   Meta,
   Project,
   SourceFile,
+  TestsResponse,
   Triage,
   User,
 } from './types'
@@ -38,6 +39,7 @@ export interface ApiClient {
   listAnalysisFiles(analysisId: string): Promise<SourceFile[]>
   getAnalysisFileContent(analysisId: string, fileId: string): Promise<FileContent>
   listIssues(analysisId: string): Promise<Issue[]>
+  listTests(analysisId: string): Promise<TestsResponse>
   updateIssueTriage(issueId: string, triage: Triage): Promise<Issue>
   /** 원본은 두고 임시 작업 공간에 제안을 적용해 재분석한다. */
   applySuggestion(issueId: string): Promise<Analysis>

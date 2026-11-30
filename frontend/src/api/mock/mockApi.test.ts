@@ -179,4 +179,15 @@ describe('분석 흐름', () => {
     await api.updateIssueTriage(i.id, 'false_positive')
     expect((await api.listIssues(a.id)).find((x) => x.id === i.id)?.triage).toBe('false_positive')
   })
+
+  it('테스트 생성 옵션이면 테스트 결과를 만든다', async () => {
+    await signUp()
+    const [p] = await api.listProjects()
+    const a = await api.createAnalysis(p.id, { aiReview: true, generateTests: true })
+    const done = await waitDone(a.id)
+    expect(done.status).toBe('COMPLETED')
+    const t = await api.listTests(a.id)
+    expect(t.summary.generated).toBeGreaterThan(0)
+    expect(t.cases.some((c) => c.status === 'failed')).toBe(true)
+  })
 })

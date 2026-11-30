@@ -9,11 +9,13 @@ export type AnalysisStatus =
   | 'PREPROCESSING'
   | 'STATIC_ANALYSIS'
   | 'AI_ANALYSIS'
+  | 'TEST_GENERATION'
+  | 'TEST_EXECUTION'
   | 'COMPLETED'
   | 'FAILED'
   | 'CANCELLED'
 
-export const RUNNING_STATUSES: AnalysisStatus[] = ['PENDING', 'PREPROCESSING', 'STATIC_ANALYSIS', 'AI_ANALYSIS']
+export const RUNNING_STATUSES: AnalysisStatus[] = ['PENDING', 'PREPROCESSING', 'STATIC_ANALYSIS', 'AI_ANALYSIS', 'TEST_GENERATION', 'TEST_EXECUTION']
 export const isRunning = (s: AnalysisStatus) => RUNNING_STATUSES.includes(s)
 
 export type IssueSource = 'semgrep' | 'llm'
@@ -85,6 +87,7 @@ export interface FileContent {
 
 export interface AnalysisOptions {
   aiReview: boolean
+  generateTests?: boolean
 }
 
 export interface Analysis {
@@ -103,6 +106,8 @@ export interface Analysis {
   fileCount: number
   toolVersions: { semgrep: string; ruleset: string; model: string | null }
   error: string | null
+  /** 생성 테스트 실행 시 대상 파일 라인 커버리지(%) */
+  testCoverage?: number | null
   /** 제안 적용 후 재분석인 경우 원래 분석 */
   parentAnalysisId: string | null
   /** 재분석에 적용한 이슈 */
@@ -124,6 +129,8 @@ export interface AiReview {
   confidence: 'low' | 'medium' | 'high'
   modelName: string
   patch: SuggestedPatch | null
+  /** AI 가 정적 분석 결과를 오탐으로 판단 */
+  falsePositiveLikely?: boolean
 }
 
 export interface Issue {
@@ -154,4 +161,44 @@ export interface AnalysisComparison {
 export interface ApiErrorBody {
   code: string
   message: string
+}
+
+export type TestStatus = 'passed' | 'failed' | 'error' | 'not_run'
+
+export interface TestCase {
+  id: string
+  analysisId: string
+  fileId: string
+  path: string
+  function: string
+  lineStart: number
+  lineEnd: number
+  framework: string
+  code: string
+  rationale: string
+  modelName: string
+  status: TestStatus
+  testsTotal: number
+  testsPassed: number
+  testsFailed: number
+  testsError: number
+  durationMs: number
+  coverage: number | null
+  output: string
+}
+
+export interface TestSummary {
+  generated: number
+  passed: number
+  failed: number
+  error: number
+  notRun: number
+  testsTotal: number
+  testsPassed: number
+  coverage: number | null
+}
+
+export interface TestsResponse {
+  summary: TestSummary
+  cases: TestCase[]
 }

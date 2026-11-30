@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { SEVERITIES, api, isRunning, type Analysis, type AnalysisStatus, type Issue, type Severity, type SourceFile } from '../api'
 import { CodeViewer } from '../components/CodeViewer'
 import { IssueDetail } from '../components/IssueDetail'
+import { TestsPanel } from '../components/TestsPanel'
 import { Button, Empty, ErrorState, Loading, SeverityBadge, StatusBadge } from '../components/ui'
 import { SEV_DOT, SEV_ROW, SEV_TEXT, cx } from '../lib/styles'
 import { SEVERITY_LABEL, SEVERITY_RANK, STATUS_LABEL, formatDateTime, formatDuration } from '../lib/format'
@@ -16,7 +17,13 @@ const sortIssues = (list: Issue[]) =>
 
 function Progress({ analysis }: { analysis: Analysis }) {
   const qc = useQueryClient()
-  const steps: AnalysisStatus[] = ['PENDING', 'PREPROCESSING', 'STATIC_ANALYSIS', ...(analysis.options.aiReview ? (['AI_ANALYSIS'] as AnalysisStatus[]) : [])]
+  const steps: AnalysisStatus[] = [
+    'PENDING',
+    'PREPROCESSING',
+    'STATIC_ANALYSIS',
+    ...(analysis.options.aiReview ? (['AI_ANALYSIS'] as AnalysisStatus[]) : []),
+    ...(analysis.options.generateTests ? (['TEST_GENERATION', 'TEST_EXECUTION'] as AnalysisStatus[]) : []),
+  ]
   const current = steps.indexOf(analysis.status)
   const cancel = useMutation({
     mutationFn: () => api.cancelAnalysis(analysis.id),
@@ -309,6 +316,31 @@ function Workspace({ analysis }: { analysis: Analysis }) {
   )
 }
 
+function Results({ analysis }: { analysis: Analysis }) {
+  const [view, setView] = useState<'issues' | 'tests'>('issues')
+  if (!analysis.options.generateTests) return <Workspace analysis={analysis} />
+  const tab = (v: typeof view, label: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={view === v}
+      onClick={() => setView(v)}
+      className={cx('h-9 border-0 border-b-2 bg-transparent px-3', view === v ? 'border-text font-medium text-text' : 'border-transparent text-muted')}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <>
+      <div role="tablist" aria-label="결과 보기" className="flex border-b border-line bg-panel px-2">
+        {tab('issues', `코드 이슈 ${analysis.issueCount}`)}
+        {tab('tests', `테스트${analysis.testCoverage != null ? ` · 커버리지 ${analysis.testCoverage}%` : ''}`)}
+      </div>
+      {view === 'issues' ? <Workspace analysis={analysis} /> : <TestsPanel analysis={analysis} />}
+    </>
+  )
+}
+
 export function AnalysisPage() {
   const { analysisId = '' } = useParams()
   const nav = useNavigate()
@@ -377,7 +409,7 @@ export function AnalysisPage() {
       ) : a!.status === 'CANCELLED' ? (
         <Empty title="취소된 분석입니다">‘재분석’으로 다시 실행할 수 있습니다.</Empty>
       ) : (
-        <Workspace analysis={a!} />
+        <Results analysis={a!} />
       )}
 
       <footer className="no-print flex min-h-[26px] flex-wrap items-center gap-x-4 border-t border-line bg-panel px-4 font-mono text-[11px] text-muted">

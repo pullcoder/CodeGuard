@@ -6,7 +6,9 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -126,6 +128,7 @@ class AnalysisJob(Base):
     semgrep_version: Mapped[str] = mapped_column(String(40), default="")
     ruleset_version: Mapped[str] = mapped_column(String(80), default="")
     model_name: Mapped[str | None] = mapped_column(String(120))
+    test_coverage: Mapped[float | None] = mapped_column(Float)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("analysis_jobs.id", ondelete="SET NULL"))
     applied_issue_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 
@@ -180,4 +183,36 @@ class AiReview(Base):
     confidence: Mapped[str] = mapped_column(String(10))
     model_name: Mapped[str] = mapped_column(String(120))
     patch: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # AI 가 정적 분석 결과를 오탐으로 판단했는지 (연구 실험의 결합 방식에서 사용)
+    false_positive_likely: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = ts()
+
+
+class TestCase(Base):
+    """AI 가 생성한 테스트와 격리 실행 결과 (함수 1개 = 테스트 파일 1개)."""
+
+    __tablename__ = "test_cases"
+    __test__ = False  # pytest 수집 대상 아님
+
+    id: Mapped[uuid.UUID] = uid()
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("analysis_jobs.id", ondelete="CASCADE"), index=True)
+    file_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("analysis_files.id", ondelete="CASCADE"))
+    function: Mapped[str] = mapped_column(String(200))
+    line_start: Mapped[int] = mapped_column(Integer)
+    line_end: Mapped[int] = mapped_column(Integer)
+    framework: Mapped[str] = mapped_column(String(20), default="pytest")
+    code: Mapped[str] = mapped_column(Text)
+    rationale: Mapped[str] = mapped_column(Text, default="")
+    model_name: Mapped[str] = mapped_column(String(120))
+    # passed | failed | error | not_run
+    status: Mapped[str] = mapped_column(String(10), default="not_run")
+    tests_total: Mapped[int] = mapped_column(Integer, default=0)
+    tests_passed: Mapped[int] = mapped_column(Integer, default=0)
+    tests_failed: Mapped[int] = mapped_column(Integer, default=0)
+    tests_error: Mapped[int] = mapped_column(Integer, default=0)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    coverage: Mapped[float | None] = mapped_column(Float)
+    output: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = ts()
+
+    file: Mapped[AnalysisFile] = relationship(lazy="joined")

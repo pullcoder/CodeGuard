@@ -66,6 +66,9 @@ export function IssueDetail({ issue, canReanalyze }: { issue: Issue; canReanalyz
               <dt className="text-muted">개선</dt>
               <dd className="m-0">{r.recommendation}</dd>
             </dl>
+            {r.falsePositiveLikely && (
+              <p className="m-0 bg-med-bg px-2.5 py-1.5 text-xs text-med">AI 판단: 오탐일 가능성이 있습니다. 코드를 확인하고 맞다면 ‘오탐으로 표시’하세요.</p>
+            )}
             <span className="font-mono text-[11px] text-muted">model: {r.modelName}</span>
           </div>
           <div className="flex flex-col gap-2.5 p-4">

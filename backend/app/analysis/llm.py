@@ -100,6 +100,7 @@ class Review:
     recommendation: str
     confidence: str
     patch: dict | None
+    false_positive_likely: bool = False
 
 
 @dataclass
@@ -254,7 +255,7 @@ def validated_patch(p: PatchIn | None, lines: list[str], near: tuple[int, int]) 
 
 
 def to_review(r: ReviewIn, lines: list[str], near: tuple[int, int]) -> Review:
-    return Review(r.cause, r.impact, r.condition, r.recommendation, r.confidence, validated_patch(r.patch, lines, near))
+    return Review(r.cause, r.impact, r.condition, r.recommendation, r.confidence, validated_patch(r.patch, lines, near), r.is_false_positive_likely)
 
 
 PATCH_RULES = """패치 규칙:

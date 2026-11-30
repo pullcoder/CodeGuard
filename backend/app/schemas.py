@@ -7,9 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 Severity = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
-Status = Literal["PENDING", "PREPROCESSING", "STATIC_ANALYSIS", "AI_ANALYSIS", "COMPLETED", "FAILED", "CANCELLED"]
+Status = Literal["PENDING", "PREPROCESSING", "STATIC_ANALYSIS", "AI_ANALYSIS", "TEST_GENERATION", "TEST_EXECUTION", "COMPLETED", "FAILED", "CANCELLED"]
 SEVERITIES: list[str] = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
-RUNNING: set[str] = {"PENDING", "PREPROCESSING", "STATIC_ANALYSIS", "AI_ANALYSIS"}
+RUNNING: set[str] = {"PENDING", "PREPROCESSING", "STATIC_ANALYSIS", "AI_ANALYSIS", "TEST_GENERATION", "TEST_EXECUTION"}
 
 
 class Model(BaseModel):
@@ -94,6 +94,7 @@ class FileContentOut(Model):
 
 class AnalysisOptions(Model):
     ai_review: bool = True
+    generate_tests: bool = False
 
 
 class ToolVersions(Model):
@@ -118,6 +119,7 @@ class AnalysisOut(Model):
     file_count: int
     tool_versions: ToolVersions
     error: str | None
+    test_coverage: float | None = None
     parent_analysis_id: str | None
     applied_issue_id: str | None
 
@@ -137,6 +139,7 @@ class AiReviewOut(Model):
     confidence: Literal["low", "medium", "high"]
     model_name: str
     patch: Patch | None
+    false_positive_likely: bool = False
 
 
 class IssueOut(Model):
@@ -166,6 +169,44 @@ class ComparisonOut(Model):
     resolved: list[IssueOut]
     introduced: list[IssueOut]
     unchanged: int
+
+
+class TestCaseOut(Model):
+    id: str
+    analysis_id: str
+    file_id: str
+    path: str
+    function: str
+    line_start: int
+    line_end: int
+    framework: str
+    code: str
+    rationale: str
+    model_name: str
+    status: Literal["passed", "failed", "error", "not_run"]
+    tests_total: int
+    tests_passed: int
+    tests_failed: int
+    tests_error: int
+    duration_ms: int
+    coverage: float | None
+    output: str
+
+
+class TestSummaryOut(Model):
+    generated: int
+    passed: int
+    failed: int
+    error: int
+    not_run: int
+    tests_total: int
+    tests_passed: int
+    coverage: float | None
+
+
+class TestsOut(Model):
+    summary: TestSummaryOut
+    cases: list[TestCaseOut]
 
 
 class MetaOut(Model):

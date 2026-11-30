@@ -37,6 +37,7 @@ function AnalysisTable({ analyses }: { analyses: Analysis[] }) {
                   </Link>
                   <div className="text-[11px] text-muted">
                     {parent ? `제안 적용 재분석 · #${parent.number} 기반` : a.options.aiReview ? 'Semgrep + AI 리뷰' : 'Semgrep만'}
+                    {a.options.generateTests ? ` · 테스트${a.testCoverage != null ? ` ${a.testCoverage}%` : ''}` : ''}
                   </div>
                 </td>
                 <td className={td}>
@@ -133,6 +134,7 @@ export function ProjectDetailPage() {
   const qc = useQueryClient()
   const [tab, setTab] = useState<'analyses' | 'files'>('analyses')
   const [aiReview, setAiReview] = useState(true)
+  const [genTests, setGenTests] = useState(false)
   const [editing, setEditing] = useState(false)
 
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.getProject(projectId) })
@@ -146,7 +148,7 @@ export function ProjectDetailPage() {
   const aiAvailable = meta.data?.aiAvailable ?? false
 
   const start = useMutation({
-    mutationFn: () => api.createAnalysis(projectId, { aiReview: aiReview && aiAvailable }),
+    mutationFn: () => api.createAnalysis(projectId, { aiReview: aiReview && aiAvailable, generateTests: genTests && aiReview && aiAvailable }),
     onSuccess: (a) => {
       qc.invalidateQueries({ queryKey: ['analyses', projectId] })
       qc.invalidateQueries({ queryKey: ['projects'] })
@@ -218,6 +220,10 @@ export function ProjectDetailPage() {
           <label className="flex items-center gap-1.5 text-muted" title={aiAvailable ? undefined : '서버에 LLM이 설정되지 않아 정적 분석만 실행합니다.'}>
             <input type="checkbox" checked={aiReview && aiAvailable} disabled={!aiAvailable} onChange={(e) => setAiReview(e.target.checked)} />
             {aiAvailable ? 'AI 리뷰 포함' : 'AI 리뷰 (LLM 미설정)'}
+          </label>
+          <label className="flex items-center gap-1.5 text-muted" title="함수별 pytest 를 AI 가 만들고 격리 환경에서 실행합니다. 시간이 더 걸립니다.">
+            <input type="checkbox" checked={genTests && aiReview && aiAvailable} disabled={!aiAvailable || !aiReview} onChange={(e) => setGenTests(e.target.checked)} />
+            테스트 생성
           </label>
           <Button variant="primary" onClick={() => start.mutate()} disabled={start.isPending || running || p.fileCount === 0}>
             {running ? '분석 진행 중' : '분석 실행'}

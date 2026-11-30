@@ -11,9 +11,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..models import AiReview, AnalysisFile, AnalysisJob, AnalysisResult, FileBlob, utcnow
+from ..models import AiReview, AnalysisFile, AnalysisJob, AnalysisResult, FileBlob, TestCase, utcnow
 from ..services.sources import is_env_secret_file
-from . import context, llm, semgrep
+from . import context, llm, semgrep, testgen
 from .masking import MASK
 
 log = logging.getLogger(__name__)
@@ -97,16 +97,77 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
             update("AI_ANALYSIS", model_name=provider.model_name)
             results.extend(ai_step(provider, files, results, update))
 
+        # 4) 테스트 생성·실행 (LLM 필요)
+        test_cases: list[TestCase] = []
+        coverage: float | None = None
+        if job.options.get("generateTests") and provider is not None:
+            test_cases, coverage = test_step(provider, job, job_dir, files, results, update)
+
         # 마지막으로 취소 여부를 잠금 상태에서 확인한 뒤 결과를 저장한다.
         locked = db.get(AnalysisJob, job.id, with_for_update=True, populate_existing=True)
         if locked is None or locked.status == "CANCELLED":
             raise Cancelled()
         db.add_all(results)
+        db.add_all(test_cases)
+        locked.test_coverage = coverage
         locked.status = "COMPLETED"
         locked.completed_at = utcnow()
         db.commit()
     finally:
         shutil.rmtree(job_dir, ignore_errors=True)
+
+
+def test_step(
+    provider: llm.Provider,
+    job: AnalysisJob,
+    job_dir: Path,
+    files: dict[str, tuple[AnalysisFile, str]],
+    results: list[AnalysisResult],
+    update: Update,
+) -> tuple[list[TestCase], float | None]:
+    s = get_settings()
+    update("TEST_GENERATION", model_name=provider.model_name)
+    index = context.build_index({p: c for p, (_, c) in files.items()})
+    by_id = {f.id: f.path for f, _ in files.values()}
+    issue_lines: dict[str, set[int]] = {}
+    for r in results:
+        issue_lines.setdefault(by_id[r.file_id], set()).update(range(r.line_start, r.line_end + 1))
+    generated: list[testgen.Generated] = []
+    for n, target in enumerate(testgen.select_targets(index, issue_lines, s.testgen_max_functions), start=1):
+        update("TEST_GENERATION")  # 취소 확인
+        g = testgen.generate(provider, target, n)
+        if g:
+            generated.append(g)
+    if not generated:
+        return [], None
+
+    update("TEST_EXECUTION")
+    result = testgen.run_tests(job_dir, generated)
+    per_file, coverage = testgen.outcomes(result, generated)
+    cases = []
+    for g in generated:
+        o = per_file[g.file_name]
+        cases.append(
+            TestCase(
+                job_id=job.id,
+                file_id=files[g.target.path][0].id,
+                function=g.target.func.qualname,
+                line_start=g.target.func.start,
+                line_end=g.target.func.end,
+                code=g.code,
+                rationale=g.rationale,
+                model_name=provider.model_name,
+                status=o.status,
+                tests_total=o.total,
+                tests_passed=o.passed,
+                tests_failed=o.failed,
+                tests_error=o.errors,
+                duration_ms=o.duration_ms,
+                coverage=o.coverage,
+                output=o.output,
+            )
+        )
+    return cases, coverage
 
 
 def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], results: list[AnalysisResult], update: Update) -> list[AnalysisResult]:
@@ -205,4 +266,5 @@ def make_review(rv: llm.Review, model: str) -> AiReview:
         confidence=rv.confidence,
         model_name=model,
         patch=rv.patch,
+        false_positive_likely=rv.false_positive_likely,
     )

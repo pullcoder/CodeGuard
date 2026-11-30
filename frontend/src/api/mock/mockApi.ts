@@ -5,6 +5,7 @@ import {
   SEVERITIES,
   isRunning,
   type Analysis,
+  type AnalysisOptions,
   type AnalysisStatus,
   type AnalysisSummary,
   type FileContent,
@@ -13,6 +14,7 @@ import {
   type Project,
   type SeverityCounts,
   type SourceFile,
+  type TestCase,
   type User,
 } from '../types'
 import { inspectZipEntries, normalizeEntryPath, parseGithubUrl, validateEmail, validatePassword, validateProjectName, validateZipFile } from '../../lib/validation'
@@ -38,6 +40,7 @@ interface DB {
   files: Record<string, StoredFile[]>
   analyses: StoredAnalysis[]
   issues: Issue[]
+  tests?: TestCase[]
   seq: number
 }
 
@@ -68,7 +71,7 @@ const SEMGREP = { semgrep: '1.97.0', ruleset: 'p/python' }
 /** 단계별 소요 시간(ms). 테스트에서 줄일 수 있다. */
 export const mockTiming = {
   latency: 150,
-  stages: { PENDING: 600, PREPROCESSING: 900, STATIC_ANALYSIS: 1500, AI_ANALYSIS: 2000 } as Record<string, number>,
+  stages: { PENDING: 600, PREPROCESSING: 900, STATIC_ANALYSIS: 1500, AI_ANALYSIS: 2000, TEST_GENERATION: 1500, TEST_EXECUTION: 1500 } as Record<string, number>,
 }
 
 const emptyDb = (): DB => ({ users: [], projects: [], files: {}, analyses: [], issues: [], seq: 1 })
@@ -157,7 +160,13 @@ function makeFiles(map: Record<string, string>): StoredFile[] {
 /** 경과 시간에 따라 분석 단계를 진행시킨다 (서버 워커를 흉내낸다). */
 function advance(a: StoredAnalysis) {
   if (!isRunning(a.status)) return
-  const order: AnalysisStatus[] = ['PENDING', 'PREPROCESSING', 'STATIC_ANALYSIS', ...(a.options.aiReview ? (['AI_ANALYSIS'] as AnalysisStatus[]) : [])]
+  const order: AnalysisStatus[] = [
+    'PENDING',
+    'PREPROCESSING',
+    'STATIC_ANALYSIS',
+    ...(a.options.aiReview ? (['AI_ANALYSIS'] as AnalysisStatus[]) : []),
+    ...(a.options.generateTests ? (['TEST_GENERATION', 'TEST_EXECUTION'] as AnalysisStatus[]) : []),
+  ]
   let t = Date.now() - new Date(a.createdAt).getTime()
   let status: AnalysisStatus | null = null
   for (const s of order) {
@@ -194,6 +203,12 @@ function finalize(a: StoredAnalysis) {
       aiReview: r.aiReview ? { ...r.aiReview, modelName: MODEL } : null,
     }))
     db.issues.push(...issues)
+    if (a.options.generateTests) {
+      const tests = mockTests(a.id, py)
+      db.tests = [...(db.tests ?? []), ...tests]
+      const covered = tests.filter((t) => t.coverage !== null)
+      a.testCoverage = covered.length ? Math.round((covered.reduce((s, t) => s + (t.coverage ?? 0), 0) / covered.length) * 10) / 10 : null
+    }
     a.status = 'COMPLETED'
     a.severityCounts = zeroCounts()
     for (const i of issues) a.severityCounts[i.severity]++
@@ -203,6 +218,46 @@ function finalize(a: StoredAnalysis) {
   a.completedAt = now()
   a.durationMs = new Date(a.completedAt).getTime() - new Date(a.createdAt).getTime()
   save()
+}
+
+/** Mock 테스트 생성: 최상위 함수마다 가짜 pytest 와 결과를 만든다 (실제로 실행하지 않음). */
+function mockTests(analysisId: string, files: StoredFile[]): TestCase[] {
+  const out: TestCase[] = []
+  for (const f of files) {
+    if (f.path.startsWith('tests/')) continue
+    const lines = f.content.split('\n')
+    lines.forEach((line, i) => {
+      const m = /^def (\w+)\(([^)]*)\)/.exec(line)
+      if (!m || out.length >= 6) return
+      let end = i + 1
+      while (end < lines.length && (lines[end].startsWith(' ') || lines[end] === '')) end++
+      const body = lines.slice(i, end).join('\n')
+      const divides = /\/\/|\s\/\s/.test(body)
+      const module = f.path.replace(/\.py$/, '').replaceAll('/', '.')
+      out.push({
+        id: id('t'),
+        analysisId,
+        fileId: f.id,
+        path: f.path,
+        function: m[1],
+        lineStart: i + 1,
+        lineEnd: end,
+        framework: 'pytest',
+        code: `from ${module} import ${m[1]}\n\n\ndef test_${m[1]}_normal():\n    assert ${m[1]} is not None\n` + (divides ? `\n\ndef test_${m[1]}_zero():\n    import pytest\n    with pytest.raises(ValueError):\n        ${m[1]}(1, 0)\n` : ''),
+        rationale: 'Mock: 정상 입력과 경계값(0)을 확인합니다.',
+        modelName: MODEL,
+        status: divides ? 'failed' : 'passed',
+        testsTotal: divides ? 2 : 1,
+        testsPassed: 1,
+        testsFailed: divides ? 1 : 0,
+        testsError: 0,
+        durationMs: 12,
+        coverage: divides ? 100 : 66.7,
+        output: divides ? '[failed] test_zero\nZeroDivisionError: integer division or modulo by zero' : '',
+      })
+    })
+  }
+  return out
 }
 
 const publicAnalysis = (a: StoredAnalysis): Analysis => {
@@ -233,7 +288,7 @@ const stripContent = (f: StoredFile): SourceFile => {
   return rest
 }
 
-function newAnalysis(projectId: string, files: StoredFile[], options: { aiReview: boolean }, extra?: Partial<Analysis>): StoredAnalysis {
+function newAnalysis(projectId: string, files: StoredFile[], options: AnalysisOptions, extra?: Partial<Analysis>): StoredAnalysis {
   const number = db.analyses.filter((a) => a.projectId === projectId).length + 1
   const a: StoredAnalysis = {
     id: id('a'),
@@ -401,6 +456,7 @@ export const mockApi: ApiClient = {
     ownProject(projectId)
     const ids = new Set(db.analyses.filter((a) => a.projectId === projectId).map((a) => a.id))
     db.issues = db.issues.filter((i) => !ids.has(i.analysisId))
+    db.tests = (db.tests ?? []).filter((t) => !ids.has(t.analysisId))
     db.analyses = db.analyses.filter((a) => a.projectId !== projectId)
     delete db.files[projectId]
     db.projects = db.projects.filter((p) => p.id !== projectId)
@@ -452,7 +508,7 @@ export const mockApi: ApiClient = {
     if (files.length === 0) fail(409, 'NO_SOURCE', '먼저 소스코드를 업로드하세요.')
     if (db.analyses.some((a) => a.projectId === projectId && isRunning(a.status))) fail(409, 'ALREADY_RUNNING', '이미 진행 중인 분석이 있습니다.')
     p.updatedAt = now()
-    return publicAnalysis(newAnalysis(projectId, files, { aiReview: !!options.aiReview }))
+    return publicAnalysis(newAnalysis(projectId, files, { aiReview: !!options.aiReview, generateTests: !!options.generateTests && !!options.aiReview }))
   },
 
   async getAnalysis(analysisId) {
@@ -491,6 +547,26 @@ export const mockApi: ApiClient = {
     const a = ownAnalysis(analysisId)
     advance(a)
     return clone(db.issues.filter((i) => i.analysisId === analysisId))
+  },
+
+  async listTests(analysisId) {
+    await delay()
+    const a = ownAnalysis(analysisId)
+    advance(a)
+    const cases = clone((db.tests ?? []).filter((t) => t.analysisId === analysisId))
+    return {
+      summary: {
+        generated: cases.length,
+        passed: cases.filter((c) => c.status === 'passed').length,
+        failed: cases.filter((c) => c.status === 'failed').length,
+        error: cases.filter((c) => c.status === 'error').length,
+        notRun: cases.filter((c) => c.status === 'not_run').length,
+        testsTotal: cases.reduce((s, c) => s + c.testsTotal, 0),
+        testsPassed: cases.reduce((s, c) => s + c.testsPassed, 0),
+        coverage: a.testCoverage ?? null,
+      },
+      cases,
+    }
   },
 
   async updateIssueTriage(issueId, triage) {

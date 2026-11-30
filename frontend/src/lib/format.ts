@@ -15,6 +15,8 @@ export const STATUS_LABEL: Record<AnalysisStatus, string> = {
   PREPROCESSING: '파일 전처리',
   STATIC_ANALYSIS: '정적 분석',
   AI_ANALYSIS: 'AI 분석',
+  TEST_GENERATION: '테스트 생성',
+  TEST_EXECUTION: '테스트 실행',
   COMPLETED: '완료',
   FAILED: '실패',
   CANCELLED: '취소됨',

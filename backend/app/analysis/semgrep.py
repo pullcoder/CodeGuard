@@ -71,6 +71,12 @@ def build_command(job_dir: Path, container_name: str) -> list[str]:
     s = get_settings()
     if s.sandbox_mode == "local":
         return [*SEMGREP_ARGS, "--config", str(job_dir / "rules"), str(job_dir / "src")]
+    return container_command(job_dir, container_name, s.sandbox_image, [*SEMGREP_ARGS, "--config", "/job/rules", "/job/src"], {"SEMGREP_SEND_METRICS": "off"})
+
+
+def container_command(job_dir: Path, container_name: str, image: str, args: list[str], env: dict[str, str] | None = None) -> list[str]:
+    """격리 컨테이너 실행 명령. 작업 디렉터리를 /job 에 읽기 전용으로 마운트한다."""
+    s = get_settings()
     if s.sandbox_work_volume:
         rel = job_dir.relative_to(s.work_dir).as_posix()
         mount = ["--mount", f"type=volume,src={s.sandbox_work_volume},dst=/job,readonly,volume-subpath={rel}"]
@@ -83,10 +89,11 @@ def build_command(job_dir: Path, container_name: str) -> list[str]:
         "--user", "65534:65534", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--memory", s.sandbox_memory, "--memory-swap", s.sandbox_memory, "--cpus", s.sandbox_cpus,
         "--pids-limit", str(s.sandbox_pids),
-        "-e", "HOME=/tmp", "-e", "SEMGREP_SEND_METRICS=off",
+        "-e", "HOME=/tmp",
+        *[x for k, v in (env or {}).items() for x in ("-e", f"{k}={v}")],
         *mount,
-        s.sandbox_image,
-        *SEMGREP_ARGS, "--config", "/job/rules", "/job/src",
+        image,
+        *args,
     ]  # fmt: skip
 
 

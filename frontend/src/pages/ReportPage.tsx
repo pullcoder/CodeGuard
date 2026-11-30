@@ -12,14 +12,15 @@ export function ReportPage() {
   const a = analysis.data
   const project = useQuery({ queryKey: ['project', a?.projectId], queryFn: () => api.getProject(a!.projectId), enabled: !!a })
   const issues = useQuery({ queryKey: ['issues', analysisId], queryFn: () => api.listIssues(analysisId), enabled: a?.status === 'COMPLETED' })
+  const tests = useQuery({ queryKey: ['tests', analysisId], queryFn: () => api.listTests(analysisId), enabled: a?.status === 'COMPLETED' && !!a.options.generateTests })
   const fileIds = useMemo(() => [...new Set((issues.data ?? []).filter((i) => i.triage === 'open').map((i) => i.fileId))], [issues.data])
   const contents = useQueries({
     queries: fileIds.map((fid) => ({ queryKey: ['content', analysisId, fid], queryFn: () => api.getAnalysisFileContent(analysisId, fid) })),
   })
 
-  const ready = project.data && issues.data && contents.every((c) => c.data)
+  const ready = project.data && issues.data && contents.every((c) => c.data) && (!a?.options.generateTests || tests.data)
   const html = ready
-    ? buildReportHtml(project.data!, a!, issues.data!, Object.fromEntries(contents.map((c) => [c.data!.fileId, c.data!.content])))
+    ? buildReportHtml(project.data!, a!, issues.data!, Object.fromEntries(contents.map((c) => [c.data!.fileId, c.data!.content])), tests.data ?? null)
     : null
 
   const err = analysis.error ?? project.error ?? issues.error ?? contents.find((c) => c.error)?.error

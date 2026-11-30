@@ -1,4 +1,4 @@
-import { SEVERITIES, type Analysis, type Issue, type Project } from '../api/types'
+import { SEVERITIES, type Analysis, type Issue, type Project, type TestsResponse } from '../api/types'
 import { SEVERITY_LABEL, SEVERITY_RANK, formatDateTime, formatDuration } from './format'
 
 export const escapeHtml = (s: string) =>
@@ -24,7 +24,22 @@ function snippet(content: string | undefined, issue: Issue): string {
  * 독립 실행 가능한 HTML 보고서를 만든다. 모든 값은 이스케이프하며 스크립트를 포함하지 않는다.
  * (브라우저 인쇄 → PDF 저장에도 같은 문서를 사용한다.)
  */
-export function buildReportHtml(project: Project, analysis: Analysis, issues: Issue[], contents: Record<string, string>): string {
+function testsSection(tests: TestsResponse | null): string {
+  if (!tests || tests.cases.length === 0) return ''
+  const s = tests.summary
+  const rows = tests.cases
+    .map(
+      (c) =>
+        `<tr><td><code>${escapeHtml(c.function)}()</code><br><span class="muted">${escapeHtml(c.path)}:${c.lineStart}</span></td><td>${c.status}</td><td class="num">${c.testsPassed}/${c.testsTotal}</td><td class="num">${c.coverage ?? '—'}${c.coverage != null ? '%' : ''}</td></tr>`,
+    )
+    .join('')
+  return `<h2>AI 생성 테스트</h2>
+<p>생성 ${s.generated}개 함수 · 통과 ${s.passed} · 실패 ${s.failed} · 오류/미실행 ${s.error + s.notRun} · 테스트 케이스 ${s.testsPassed}/${s.testsTotal} 통과 · 라인 커버리지 ${s.coverage ?? '—'}${s.coverage != null ? '%' : ''}</p>
+<table><thead><tr><th>함수</th><th>결과</th><th>통과</th><th>커버리지</th></tr></thead><tbody>${rows}</tbody></table>
+<p class="note">테스트는 AI 가 생성해 네트워크가 차단된 격리 컨테이너에서 실행했습니다. 실패는 함수 결함 또는 잘못된 테스트일 수 있어 검토가 필요합니다.</p>`
+}
+
+export function buildReportHtml(project: Project, analysis: Analysis, issues: Issue[], contents: Record<string, string>, tests: TestsResponse | null = null): string {
   const open = issues.filter((i) => i.triage === 'open').sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.path.localeCompare(b.path) || a.lineStart - b.lineStart)
   const fp = issues.filter((i) => i.triage === 'false_positive')
 
@@ -81,6 +96,7 @@ ${analysis.parentAnalysisId ? '<span class="muted">유형</span><span>제안 수
 ${fp.length ? `<p class="muted">오탐으로 표시되어 제외된 항목: ${fp.length}건</p>` : ''}
 <h2>이슈 상세</h2>
 ${issueBlocks || '<p class="muted">탐지된 이슈가 없습니다.</p>'}
+${testsSection(tests)}
 <p class="note">AI 리뷰는 참고용이며 검토가 필요합니다. 정적 분석 결과와 AI 설명은 오탐·누락이 있을 수 있습니다.</p>
 </main></body></html>`
 }

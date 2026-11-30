@@ -18,13 +18,13 @@ def next_number(db: Session, project: Project) -> int:
     return (db.scalar(select(func.max(AnalysisJob.number)).where(AnalysisJob.project_id == project.id)) or 0) + 1
 
 
-def create_job(db: Session, project: Project, ai_review: bool) -> AnalysisJob:
+def create_job(db: Session, project: Project, ai_review: bool, generate_tests: bool = False) -> AnalysisJob:
     """project 행은 호출 측에서 FOR UPDATE 로 잠가 동시 생성을 막는다."""
     ensure_not_running(db, project)
     files = db.scalars(select(SourceFile).where(SourceFile.project_id == project.id)).all()
     if not files:
         raise ApiError(409, "NO_SOURCE", "먼저 소스코드를 업로드하세요.")
-    job = AnalysisJob(project_id=project.id, number=next_number(db, project), options={"aiReview": ai_review})
+    job = AnalysisJob(project_id=project.id, number=next_number(db, project), options={"aiReview": ai_review, "generateTests": generate_tests})
     db.add(job)
     db.flush()
     for f in files:

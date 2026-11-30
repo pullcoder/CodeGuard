@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     sandbox_cpus: str = "1"
     sandbox_pids: int = 256
 
+    # 테스트 생성·실행 (LLM 필요, docker 샌드박스에서만 실행)
+    testrunner_image: str = "codeguard-testrunner:1"
+    testgen_max_functions: int = 8
+    testrunner_timeout: int = 180
+
     # LLM (none 이면 AI 단계를 건너뛴다)
     llm_provider: Literal["none", "openai_compatible"] = "none"
     llm_base_url: str = "http://localhost:11434/v1"

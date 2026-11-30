@@ -3,10 +3,10 @@ from sqlalchemy import select
 
 from ..deps import CurrentUser, Db, own_issue, own_job, own_project, parse_id
 from ..errors import ApiError, not_found
-from ..models import AnalysisFile, AnalysisJob, AnalysisResult, FileBlob, utcnow
-from ..schemas import RUNNING, AnalysisOptions, AnalysisOut, ComparisonOut, FileContentOut, IssueOut, SourceFileOut, TriageRequest
+from ..models import AnalysisFile, AnalysisJob, AnalysisResult, FileBlob, TestCase, utcnow
+from ..schemas import RUNNING, AnalysisOptions, AnalysisOut, ComparisonOut, FileContentOut, IssueOut, SourceFileOut, TestsOut, TriageRequest
 from ..services.jobs import create_job, create_reanalysis
-from ..services.views import analyses_out, file_out, issue_out
+from ..services.views import analyses_out, file_out, issue_out, tests_out
 
 router = APIRouter(tags=["analyses"])
 
@@ -29,7 +29,7 @@ def list_analyses(project_id: str, user: CurrentUser, db: Db) -> list[AnalysisOu
 @router.post("/projects/{project_id}/analyses", status_code=201)
 def start_analysis(project_id: str, body: AnalysisOptions, user: CurrentUser, db: Db) -> AnalysisOut:
     p = own_project(db, user, project_id, lock=True)
-    job = create_job(db, p, body.ai_review)
+    job = create_job(db, p, body.ai_review, body.generate_tests)
     db.commit()
     return one(db, job)
 
@@ -73,6 +73,13 @@ def list_issues(analysis_id: str, user: CurrentUser, db: Db) -> list[IssueOut]:
     if job.status != "COMPLETED":
         return []
     return [issue_out(r) for r in results(db, job)]
+
+
+@router.get("/analyses/{analysis_id}/tests")
+def list_tests(analysis_id: str, user: CurrentUser, db: Db) -> TestsOut:
+    job = own_job(db, user, analysis_id)
+    cases = list(db.scalars(select(TestCase).where(TestCase.job_id == job.id)).unique()) if job.status == "COMPLETED" else []
+    return tests_out(job, cases)
 
 
 @router.get("/analyses/{analysis_id}/comparison")

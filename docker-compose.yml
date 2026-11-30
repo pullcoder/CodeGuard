@@ -30,6 +30,8 @@ services:
       CG_LLM_MAX_REVIEWS: ${CG_LLM_MAX_REVIEWS:-40}
       CG_LLM_MAX_SCAN_FILES: ${CG_LLM_MAX_SCAN_FILES:-20}
       CG_SANDBOX_IMAGE: semgrep/semgrep:1.97.0
+      CG_TESTRUNNER_IMAGE: codeguard-testrunner:1
+      CG_TESTGEN_MAX_FUNCTIONS: ${CG_TESTGEN_MAX_FUNCTIONS:-8}
     depends_on:
       db:
         condition: service_healthy
@@ -61,6 +63,14 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+
+  # 생성된 테스트를 실행하는 샌드박스 이미지. 빌드만 하고 바로 종료한다 (워커가 분석마다 별도 컨테이너로 실행).
+  testrunner:
+    build: ./backend/sandbox/testrunner
+    image: codeguard-testrunner:1
+    entrypoint: ["python", "-c", "print('testrunner image ready')"]
+    network_mode: none
+    restart: "no"
 
   web:
     build: ./frontend
