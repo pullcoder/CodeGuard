@@ -12,9 +12,20 @@ from app.services.sources import classify, normalize_entry_path
 from .conftest import new_project, signup, upload
 
 
-@pytest.mark.parametrize("p", ["../x.py", "a/../../b.py", "/abs.py", "C:/w.py", "a\\b.py", "x\0.py", ""])
+@pytest.mark.parametrize("p", ["../x.py", "a/../../b.py", "/abs.py", "C:/w.py", "..\\evil.py", "a\\..\\..\\b.py", "\\abs.py", "C:\\w.py", "x\0.py", ""])
 def test_rejects_dangerous_paths(p):
     assert normalize_entry_path(p) is None
+
+
+def test_windows_backslash_paths_are_normalized():
+    assert normalize_entry_path("payment-service\\app\\main.py") == "payment-service/app/main.py"
+
+
+def test_zip_from_windows_compress_archive(client, user):
+    p = new_project(client, "win")
+    r = upload(client, p["id"], {"svc\\app\\__init__.py": "", "svc\\app\\main.py": "x = 1\n"})
+    assert r.status_code == 200, r.text
+    assert [f["path"] for f in client.get(f"/api/projects/{p['id']}/files").json()] == ["app/__init__.py", "app/main.py"]
 
 
 def test_classify():

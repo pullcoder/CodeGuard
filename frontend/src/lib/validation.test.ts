@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { inspectZipEntries, normalizeEntryPath, parseGithubUrl, validateEmail, validatePassword, validateProjectName, validateZipFile } from './validation'
 
 describe('normalizeEntryPath (Zip Slip 방어)', () => {
-  it.each(['../etc/passwd', 'a/../../b.py', '/abs/x.py', 'C:/win.py', 'a\\b.py', 'x\0.py', ''])('거부: %s', (p) => {
+  it.each(['../etc/passwd', 'a/../../b.py', '/abs/x.py', 'C:/win.py', '..\\evil.py', 'a\\..\\..\\b.py', '\\abs.py', 'C:\\win.py', 'x\0.py', ''])('거부: %s', (p) => {
     expect(normalizeEntryPath(p)).toBeNull()
+  })
+  it('Windows 역슬래시 경로는 / 로 정규화한다', () => {
+    expect(normalizeEntryPath('svc\\app\\main.py')).toBe('svc/app/main.py')
   })
   it('정상 경로는 정규화한다', () => {
     expect(normalizeEntryPath('./app//main.py')).toBe('app/main.py')

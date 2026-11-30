@@ -61,7 +61,8 @@ export function validateZipFile(file: { name: string; size: number }): string | 
  */
 export function normalizeEntryPath(raw: string): string | null {
   if (!raw || raw.includes('\0')) return null
-  if (raw.includes('\\')) return null
+  // Windows 도구(PowerShell Compress-Archive 등)는 역슬래시를 구분자로 쓴다. / 로 바꾼 뒤 검사한다.
+  raw = raw.replace(/\\/g, '/')
   if (raw.startsWith('/') || /^[A-Za-z]:/.test(raw)) return null
   const parts = raw.split('/').filter((p) => p !== '' && p !== '.')
   if (parts.some((p) => p === '..')) return null

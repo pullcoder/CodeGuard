@@ -41,9 +41,13 @@ def bad(msg: str, code: str = "INVALID_ZIP") -> ApiError:
 
 
 def normalize_entry_path(raw: str) -> str | None:
-    """안전한 상대 경로로 정규화. 위험하면 None."""
-    if not raw or "\0" in raw or "\\" in raw:
+    """안전한 상대 경로로 정규화. 위험하면 None.
+
+    Windows 도구(PowerShell Compress-Archive 등)는 구분자로 역슬래시를 쓰므로 먼저 / 로 바꾼 뒤 검사한다.
+    """
+    if not raw or "\0" in raw:
         return None
+    raw = raw.replace("\\", "/")
     if raw.startswith("/") or re.match(r"^[A-Za-z]:", raw):
         return None
     parts = [p for p in raw.split("/") if p not in ("", ".")]
