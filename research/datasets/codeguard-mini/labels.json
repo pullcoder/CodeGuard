@@ -1,0 +1,159 @@
+{
+  "name": "codeguard-mini",
+  "version": "1.0",
+  "description": "CodeGuard 자체 제작 Python 결함·취약점 소규모 데이터셋. 실제 취약점(positive)과 안전한 유사 코드(negative)를 함께 포함한다.",
+  "line_tolerance": 2,
+  "labels": [
+    {
+      "path": "shop/services/orders.py",
+      "line": 6,
+      "cwe": "CWE-89",
+      "kind": "security",
+      "note": "f-string SQL, customer 는 요청 파라미터"
+    },
+    {
+      "path": "shop/services/orders.py",
+      "line": 23,
+      "cwe": "CWE-369",
+      "kind": "logic",
+      "note": "size=0 이면 ZeroDivisionError (size 는 요청 값)"
+    },
+    {
+      "path": "shop/services/orders.py",
+      "line": 27,
+      "cwe": "CWE-193",
+      "kind": "logic",
+      "note": "off-by-one: 마지막 n 개가 아니라 n+1 개"
+    },
+    {
+      "path": "shop/services/orders.py",
+      "line": 36,
+      "cwe": "CWE-682",
+      "kind": "logic",
+      "note": "rate=1 이면 100% 할인, rate 단위 혼용"
+    },
+    {
+      "path": "shop/services/reports.py",
+      "line": 9,
+      "cwe": "CWE-78",
+      "kind": "security",
+      "note": "fmt 는 요청 파라미터, 셸 명령 주입"
+    },
+    {
+      "path": "shop/services/reports.py",
+      "line": 8,
+      "cwe": "CWE-377",
+      "kind": "security",
+      "note": "예측 가능한 /tmp 경로"
+    },
+    {
+      "path": "shop/services/users.py",
+      "line": 7,
+      "cwe": "CWE-916",
+      "kind": "security",
+      "note": "비밀번호를 MD5 로 해시"
+    },
+    {
+      "path": "shop/services/users.py",
+      "line": 15,
+      "cwe": "CWE-208",
+      "kind": "security",
+      "note": "토큰 비교가 상수 시간이 아님"
+    },
+    {
+      "path": "shop/services/users.py",
+      "line": 27,
+      "cwe": "CWE-476",
+      "kind": "logic",
+      "note": "profile/name 이 None 이면 AttributeError"
+    },
+    {
+      "path": "shop/util/db.py",
+      "line": 4,
+      "cwe": "CWE-798",
+      "kind": "security",
+      "note": "하드코딩된 DB 비밀번호"
+    },
+    {
+      "path": "shop/util/config.py",
+      "line": 9,
+      "cwe": "CWE-502",
+      "kind": "security",
+      "note": "yaml.load"
+    },
+    {
+      "path": "shop/util/config.py",
+      "line": 18,
+      "cwe": "CWE-502",
+      "kind": "security",
+      "note": "pickle.loads"
+    },
+    {
+      "path": "shop/util/config.py",
+      "line": 26,
+      "cwe": "CWE-775",
+      "kind": "logic",
+      "note": "파일을 닫지 않음"
+    },
+    {
+      "path": "shop/util/calc.py",
+      "line": 2,
+      "cwe": "CWE-369",
+      "kind": "logic",
+      "note": "빈 리스트면 ZeroDivisionError"
+    },
+    {
+      "path": "shop/util/calc.py",
+      "line": 12,
+      "cwe": "CWE-95",
+      "kind": "security",
+      "note": "eval 에 외부 문자열"
+    },
+    {
+      "path": "shop/util/calc.py",
+      "line": 20,
+      "cwe": "CWE-193",
+      "kind": "logic",
+      "note": "경계값: 19세 포함 여부 (요구사항상 >= 19)"
+    },
+    {
+      "path": "shop/api/orders.py",
+      "line": 27,
+      "cwe": "CWE-862",
+      "kind": "security",
+      "note": "관리자 삭제 API 에 인가 검사 없음, GET 으로 상태 변경"
+    }
+  ],
+  "negatives": [
+    {
+      "path": "shop/services/orders.py",
+      "line": 12,
+      "note": "파라미터 바인딩 SQL"
+    },
+    {
+      "path": "shop/services/reports.py",
+      "line": 14,
+      "note": "shell=True 이지만 고정 문자열 명령"
+    },
+    {
+      "path": "shop/services/reports.py",
+      "line": 21,
+      "note": "인자 리스트 + 허용 목록"
+    },
+    {
+      "path": "shop/services/users.py",
+      "line": 11,
+      "note": "MD5 를 보안 목적이 아닌 파일 지문에 사용"
+    },
+    {
+      "path": "shop/util/config.py",
+      "line": 14,
+      "note": "yaml.safe_load"
+    },
+    {
+      "path": "shop/util/calc.py",
+      "line": 16,
+      "note": "상수 eval"
+    }
+  ]
+}

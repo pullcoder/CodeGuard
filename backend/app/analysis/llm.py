@@ -86,7 +86,7 @@ class FindingsIn(BaseModel):
     @field_validator("findings", mode="before")
     @classmethod
     def _limit(cls, v: object) -> object:
-        return v[:5] if isinstance(v, list) else v
+        return v[:10] if isinstance(v, list) else v
 
 
 # ---------- 결과 ----------
@@ -323,7 +323,21 @@ def _project_section(project_context: str, nonce: str) -> str:
 """
 
 
-def find_extra(provider: Provider, content: str, path: str, known: list[tuple[int, int]], project_context: str = "") -> list[ExtraFinding]:
+FIND_ALL = (
+    "다음 파일에서 보안 취약점과 결함(인젝션, 역직렬화, 하드코딩된 비밀값, 약한 암호, 인가 누락, "
+    "논리 오류, 0으로 나누기, None 처리 누락, 경계값, 자원 누수 등)을 모두 찾아라."
+)
+FIND_EXTRA = "다음 파일에서 정적 분석 규칙으로 잡기 어려운 결함(논리 오류, 0으로 나누기, None 처리 누락, 경계값, 예외 처리, 자원 누수 등)을 찾아라."
+
+
+def find_extra(
+    provider: Provider,
+    content: str,
+    path: str,
+    known: list[tuple[int, int]],
+    project_context: str = "",
+    scope: Literal["extra", "all"] = "extra",
+) -> list[ExtraFinding]:
     """정적 규칙이 놓쳤을 수 있는 논리 오류·예외 처리 문제를 찾는다."""
     original_lines = content.split("\n")
     masked_lines = mask(content).split("\n")
@@ -331,8 +345,9 @@ def find_extra(provider: Provider, content: str, path: str, known: list[tuple[in
         masked_lines = masked_lines[:600]
     nonce = secrets.token_hex(6)
     known_txt = ", ".join(f"{a}-{b}행" for a, b in known) or "없음"
-    user = f"""다음 파일에서 정적 분석 규칙으로 잡기 어려운 결함(논리 오류, 0으로 나누기, None 처리 누락, 경계값, 예외 처리, 자원 누수 등)을 찾아라.
-이미 보고된 위치({known_txt})는 제외한다. 확실한 것만 최대 5개, 없으면 빈 배열.
+    limit = 10 if scope == "all" else 5
+    user = f"""{FIND_ALL if scope == "all" else FIND_EXTRA}
+이미 보고된 위치({known_txt})는 제외한다. 확실한 것만 최대 {limit}개, 없으면 빈 배열.
 
 파일: {path}
 {fenced(numbered(masked_lines, 1, len(masked_lines)), nonce)}
@@ -343,7 +358,7 @@ def find_extra(provider: Provider, content: str, path: str, known: list[tuple[in
     r = _ask(provider, nonce, user, FindingsIn)
     assert isinstance(r, FindingsIn)
     out: list[ExtraFinding] = []
-    for f in r.findings:
+    for f in r.findings[:limit]:
         if f.line_start > f.line_end or f.line_end > len(original_lines):
             continue
         if any(a <= f.line_start <= b for a, b in known):
