@@ -8,6 +8,7 @@
 - 제안 코드는 저장만 하며 원본에 자동 적용하지 않는다.
 """
 
+import ast
 import json
 import logging
 import re
@@ -16,7 +17,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 import httpx
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from ..config import get_settings
 from .masking import MASK, mask
@@ -51,17 +52,41 @@ class ReviewIn(BaseModel):
 
 
 class FindingIn(BaseModel):
+    """작은 모델도 지키기 쉽도록 관대하게 받는다 (대소문자, 숫자 CWE, review 생략 허용)."""
+
     line_start: int = Field(ge=1)
     line_end: int = Field(ge=1)
     severity: Literal["HIGH", "MEDIUM", "LOW", "INFO"]
     title: str = Field(min_length=1, max_length=120)
     message: str = Field(min_length=1, max_length=500)
     cwe: str | None = Field(default=None, max_length=20)
-    review: ReviewIn
+    review: ReviewIn | None = None
+
+    @field_validator("severity", mode="before")
+    @classmethod
+    def _sev(cls, v: object) -> object:
+        if isinstance(v, str):
+            v = v.strip().upper()
+            return "HIGH" if v == "CRITICAL" else v
+        return v
+
+    @field_validator("cwe", mode="before")
+    @classmethod
+    def _cwe(cls, v: object) -> object:
+        if isinstance(v, int):
+            return f"CWE-{v}"
+        if isinstance(v, str) and re.fullmatch(r"\d{1,5}", v.strip()):
+            return f"CWE-{v.strip()}"
+        return v or None
 
 
 class FindingsIn(BaseModel):
-    findings: list[FindingIn] = Field(max_length=5)
+    findings: list[FindingIn]
+
+    @field_validator("findings", mode="before")
+    @classmethod
+    def _limit(cls, v: object) -> object:
+        return v[:5] if isinstance(v, list) else v
 
 
 # ---------- 결과 ----------
@@ -187,8 +212,28 @@ def fenced(body: str, nonce: str) -> str:
     return f"<code-{nonce}>\n{body}\n</code-{nonce}>"
 
 
+def parses(text: str) -> bool:
+    try:
+        ast.parse(text)
+    except (SyntaxError, ValueError):
+        return False
+    return True
+
+
+def patch_is_safe(lines: list[str], start: int, end: int, replacement: list[str]) -> bool:
+    """적용 결과가 문법적으로 올바르고, 원래 있던 return/raise 등 흐름 제어 문을 빠뜨리지 않을 때만 안전하다."""
+    original = lines[start - 1 : end]
+    for kw in ("return", "raise", "yield", "break", "continue"):
+        if sum(len(re.findall(rf"\b{kw}\b", x)) for x in original) > sum(len(re.findall(rf"\b{kw}\b", x)) for x in replacement):
+            return False
+    if not parses("\n".join(lines)):  # 원본이 이미 문법 오류면 문법 검사는 생략
+        return True
+    return parses("\n".join(lines[: start - 1] + replacement + lines[end:]))
+
+
 def validated_patch(p: PatchIn | None, lines: list[str], near: tuple[int, int]) -> dict | None:
-    """줄 범위가 파일 안이고 이슈 근처이며, 마스킹 값이 없을 때만 패치를 채택한다. original 은 실제 파일에서 채운다."""
+    """줄 범위가 파일 안이고 이슈 근처이며, 마스킹 값이 없고, 적용 결과가 안전할 때만 패치를 채택한다.
+    original 은 실제 파일에서 채운다."""
     if p is None:
         return None
     if p.line_start > p.line_end or p.line_end > len(lines) or p.line_end - p.line_start >= MAX_PATCH_LINES:
@@ -201,11 +246,21 @@ def validated_patch(p: PatchIn | None, lines: list[str], near: tuple[int, int]) 
     replacement = [x.rstrip("\n") for x in p.replacement]
     if replacement == original:
         return None
+    if not patch_is_safe(lines, p.line_start, p.line_end, replacement):
+        log.info("패치 거부: 문법 오류 또는 흐름 제어 문 누락 (%d-%d행)", p.line_start, p.line_end)
+        return None
     return {"line_start": p.line_start, "line_end": p.line_end, "original": original, "replacement": replacement}
 
 
 def to_review(r: ReviewIn, lines: list[str], near: tuple[int, int]) -> Review:
     return Review(r.cause, r.impact, r.condition, r.recommendation, r.confidence, validated_patch(r.patch, lines, near))
+
+
+PATCH_RULES = """패치 규칙:
+- line_start~line_end 범위의 줄 전체가 replacement 로 통째로 교체된다.
+- 범위 안에 있던 다른 문장(return, raise 등)도 replacement 에 반드시 다시 써야 한다. 빠뜨리면 패치는 버려진다.
+- 들여쓰기를 원본과 맞추고, 새 import 가 필요하면 recommendation 에 적는다.
+- 확실하지 않으면 patch 는 null."""
 
 
 def _ask(provider: Provider, nonce: str, user: str, model: type[BaseModel]) -> BaseModel:
@@ -236,9 +291,12 @@ def review_issue(provider: Provider, content: str, path: str, line_start: int, l
 코드 ({lo}-{hi}행):
 {fenced(numbered(masked_lines, lo, hi), nonce)}
 
+교체 대상 원본 ({line_start}-{line_end}행):
+{fenced(chr(10).join(masked_lines[line_start - 1 : line_end]), nonce)}
+
 출력 형식:
 {REVIEW_SCHEMA}
-패치는 {line_start}-{line_end}행 근처의 최소 변경만 제안하고, 확실하지 않으면 null로 한다."""
+{PATCH_RULES}"""
     r = _ask(provider, nonce, user, ReviewIn)
     assert isinstance(r, ReviewIn)
     return to_review(r, original_lines, (line_start, line_end))
@@ -258,8 +316,9 @@ def find_extra(provider: Provider, content: str, path: str, known: list[tuple[in
 파일: {path}
 {fenced(numbered(masked_lines, 1, len(masked_lines)), nonce)}
 
-출력 형식:
-{FINDINGS_SCHEMA}"""
+출력 형식 (review 는 생략 가능, 확실하지 않으면 생략):
+{FINDINGS_SCHEMA}
+{PATCH_RULES}"""
     r = _ask(provider, nonce, user, FindingsIn)
     assert isinstance(r, FindingsIn)
     out: list[ExtraFinding] = []
@@ -269,5 +328,9 @@ def find_extra(provider: Provider, content: str, path: str, known: list[tuple[in
         if any(a <= f.line_start <= b for a, b in known):
             continue
         cwe = f.cwe if f.cwe and re.fullmatch(r"CWE-\d{1,5}", f.cwe) else None
-        out.append(ExtraFinding(f.line_start, f.line_end, f.severity, f.title, f.message, cwe, to_review(f.review, original_lines, (f.line_start, f.line_end))))
+        if f.review is not None:
+            review = to_review(f.review, original_lines, (f.line_start, f.line_end))
+        else:  # 리뷰를 생략한 응답: 설명만으로 최소 리뷰를 만든다
+            review = Review(f.message, "확인되지 않음", "확인되지 않음", "코드를 직접 확인하세요.", "low", None)
+        out.append(ExtraFinding(f.line_start, f.line_end, f.severity, f.title, f.message, cwe, review))
     return out

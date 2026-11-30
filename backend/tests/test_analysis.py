@@ -300,3 +300,53 @@ def test_stale_job_recovery(client, user):
 def test_meta(client):
     m = client.get("/api/meta").json()
     assert m["aiAvailable"] is False and m["semgrep"] == "1.97.0"
+
+
+def test_patch_that_drops_return_is_rejected():
+    lines = ["def f(s, owner):", '    q = f"SELECT {owner}"', "    return s.execute(q).fetchall()"]
+    dropped = llm.PatchIn(line_start=2, line_end=3, replacement=["    q = s.query(R).filter(R.owner == owner)"])
+    assert llm.validated_patch(dropped, lines, (2, 3)) is None
+    kept = llm.PatchIn(line_start=2, line_end=3, replacement=['    q = text("SELECT :owner")', '    return s.execute(q, {"owner": owner}).fetchall()'])
+    assert llm.validated_patch(kept, lines, (2, 3)) is not None
+
+
+def test_patch_with_syntax_error_is_rejected():
+    lines = ["def f(x):", "    return x + 1"]
+    bad = llm.PatchIn(line_start=2, line_end=2, replacement=["    return (x + 1"])
+    assert llm.validated_patch(bad, lines, (2, 2)) is None
+    bad_indent = llm.PatchIn(line_start=2, line_end=2, replacement=["return x + 2"])
+    assert llm.validated_patch(bad_indent, lines, (2, 2)) is None
+
+
+def test_lenient_findings_schema():
+    data = {
+        "findings": [
+            {"line_start": 3, "line_end": 3, "severity": "medium", "title": "0으로 나누기", "message": "size=0", "cwe": 369},
+            *[{"line_start": 1, "line_end": 1, "severity": "CRITICAL", "title": "t", "message": "m"}] * 6,
+        ]
+    }
+    parsed = llm.FindingsIn.model_validate(data)
+    assert len(parsed.findings) == 5
+    assert parsed.findings[0].severity == "MEDIUM" and parsed.findings[0].cwe == "CWE-369" and parsed.findings[0].review is None
+    assert parsed.findings[1].severity == "HIGH"
+
+
+def test_find_extra_without_review(client, user):
+    class Minimal:
+        model_name = "minimal"
+
+        def complete_json(self, system, user):
+            if "결함" in user:
+                m = re.search(r"^\s*(\d+) \|\s+return total // size", user, re.M)
+                if not m:
+                    return {"findings": []}
+                n = int(m.group(1))
+                return {"findings": [{"line_start": n, "line_end": n, "severity": "medium", "title": "0으로 나누기", "message": "size=0이면 오류"}]}
+            return {"cause": "c", "impact": "i", "condition": "확인되지 않음", "recommendation": "r", "confidence": "low", "patch": None}
+
+    llm.set_provider(Minimal())
+    p = new_project(client, "p", SAMPLE)
+    a = start(client, p["id"])
+    run_worker()
+    llm_issues = [i for i in issues_of(client, a["id"]) if i["source"] == "llm"]
+    assert len(llm_issues) == 1 and llm_issues[0]["aiReview"]["confidence"] == "low"
