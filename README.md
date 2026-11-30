@@ -14,9 +14,14 @@ codeguard/
 │   └── tests/         pytest (실제 PostgreSQL·Docker 사용)
 ├── docker-compose.yml db · api · worker · web
 └── docs/
-    ├── API.md         API 명세
-    ├── SECURITY.md    보안·개인정보 보호 대응
-    └── DECISIONS.md   설계 결정 기록
+    ├── ARCHITECTURE.md  시스템 구조·처리 흐름
+    ├── DATABASE.md      ERD·설계 원칙
+    ├── API.md           API 명세
+    ├── SECURITY.md      보안·개인정보 보호 대응
+    ├── RESEARCH.md      연구·실험 설계와 실행 방법
+    └── DECISIONS.md     설계 결정 기록
+research/datasets/     실험용 라벨 데이터셋
+samples/               분석 확인용 샘플 프로젝트
 ```
 
 ## 전체 실행 (Docker Compose)
@@ -100,11 +105,13 @@ VITE_USE_MOCK=false
 VITE_API_PROXY=http://localhost:8000
 ```
 
-## 화면
+## 기능
 
-- 로그인 / 회원가입 (개인정보 수집·이용 동의)
-- 프로젝트 목록 · 생성 (ZIP 업로드, 공개 GitHub URL)
-- 프로젝트 상세 (분석 이력, 파일 목록, 분석 실행, 수정·삭제)
-- 분석 결과 (진행 상태 → 심각도 요약, 파일 트리/이슈 목록, 코드 뷰어, 이슈 상세·AI 리뷰·제안 diff, 오탐 표시, 제안 적용 후 재분석과 전후 비교)
-- 보고서 (HTML 다운로드, 인쇄로 PDF 저장)
+- 로그인 / 회원가입(개인정보 수집·이용 동의) / 계정·회원 탈퇴 / 개인정보 처리방침
+- 프로젝트: ZIP 업로드, 공개 GitHub URL(브랜치 지정 `…/tree/브랜치`), Python 소스와 설정 파일(requirements, toml, yaml, ini, Dockerfile, .env) 수집
+- 분석: 격리 컨테이너의 Semgrep(규칙 19개) → AI 리뷰(호출부 문맥 포함, 원인·영향·조건·개선·수정안, 오탐 판단) → AI 추가 탐지
+- AI 테스트 생성: 함수별 pytest 생성 → 격리 실행 → 통과/실패, 함수·파일 커버리지
+- 결과 화면: 심각도 요약, 파일 트리/이슈 목록, 코드 뷰어, 제안 diff, 오탐 표시, 제안 적용 후 재분석과 전후 비교, 테스트 탭
+- 보고서: HTML 다운로드, 인쇄로 PDF 저장
+- 연구 실험: `python -m app.research.evaluate`(실험 1), `python -m app.research.testgen_eval`(실험 2) — `docs/RESEARCH.md`
 - 라이트/다크 모드
