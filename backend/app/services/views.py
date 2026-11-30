@@ -1,0 +1,160 @@
+"""DB 모델 → API 응답 변환."""
+
+import uuid
+from collections import defaultdict
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..models import AnalysisFile, AnalysisJob, AnalysisResult, Project, SourceFile
+from ..schemas import (
+    SEVERITIES,
+    AiReviewOut,
+    AnalysisOptions,
+    AnalysisOut,
+    AnalysisSummary,
+    IssueOut,
+    Patch,
+    ProjectOut,
+    SourceFileOut,
+    ToolVersions,
+)
+
+
+def zero_counts() -> dict[str, int]:
+    return {s: 0 for s in SEVERITIES}
+
+
+def job_stats(db: Session, job_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
+    stats: dict[uuid.UUID, dict] = defaultdict(lambda: {"sev": zero_counts(), "src": {"semgrep": 0, "llm": 0}, "total": 0, "files": 0})
+    if not job_ids:
+        return stats
+    rows = db.execute(
+        select(AnalysisResult.job_id, AnalysisResult.severity, AnalysisResult.source, func.count())
+        .where(AnalysisResult.job_id.in_(job_ids))
+        .group_by(AnalysisResult.job_id, AnalysisResult.severity, AnalysisResult.source)
+    )
+    for job_id, sev, src, n in rows:
+        st = stats[job_id]
+        st["sev"][sev] += n
+        st["src"][src] += n
+        st["total"] += n
+    for job_id, n in db.execute(select(AnalysisFile.job_id, func.count()).where(AnalysisFile.job_id.in_(job_ids)).group_by(AnalysisFile.job_id)):
+        stats[job_id]["files"] = n
+    return stats
+
+
+def analysis_out(job: AnalysisJob, st: dict) -> AnalysisOut:
+    duration = int((job.completed_at - job.created_at).total_seconds() * 1000) if job.completed_at else None
+    done = job.status == "COMPLETED"
+    return AnalysisOut(
+        id=str(job.id),
+        project_id=str(job.project_id),
+        number=job.number,
+        status=job.status,  # type: ignore[arg-type]
+        options=AnalysisOptions(ai_review=bool(job.options.get("aiReview", True))),
+        created_at=job.created_at,
+        started_at=job.started_at,
+        completed_at=job.completed_at,
+        duration_ms=duration,
+        severity_counts=st["sev"] if done else zero_counts(),
+        issue_count=st["total"] if done else 0,
+        source_counts=st["src"] if done else {"semgrep": 0, "llm": 0},
+        file_count=st["files"],
+        tool_versions=ToolVersions(semgrep=job.semgrep_version, ruleset=job.ruleset_version, model=job.model_name),
+        error=job.error,
+        parent_analysis_id=str(job.parent_id) if job.parent_id else None,
+        applied_issue_id=str(job.applied_issue_id) if job.applied_issue_id else None,
+    )
+
+
+def analyses_out(db: Session, jobs: list[AnalysisJob]) -> list[AnalysisOut]:
+    stats = job_stats(db, [j.id for j in jobs])
+    return [analysis_out(j, stats[j.id]) for j in jobs]
+
+
+def projects_out(db: Session, projects: list[Project]) -> list[ProjectOut]:
+    ids = [p.id for p in projects]
+    fstats = {
+        pid: (n, lines or 0)
+        for pid, n, lines in db.execute(
+            select(SourceFile.project_id, func.count(), func.sum(SourceFile.line_count)).where(SourceFile.project_id.in_(ids)).group_by(SourceFile.project_id)
+        )
+    }
+    latest_sub = (
+        select(AnalysisJob.project_id, func.max(AnalysisJob.number).label("n"))
+        .where(AnalysisJob.project_id.in_(ids))
+        .group_by(AnalysisJob.project_id)
+        .subquery()
+    )
+    latest = db.scalars(
+        select(AnalysisJob).join(latest_sub, (AnalysisJob.project_id == latest_sub.c.project_id) & (AnalysisJob.number == latest_sub.c.n))
+    ).all()
+    stats = job_stats(db, [j.id for j in latest])
+    by_project = {j.project_id: j for j in latest}
+
+    out = []
+    for p in projects:
+        j = by_project.get(p.id)
+        summary = None
+        if j:
+            a = analysis_out(j, stats[j.id])
+            summary = AnalysisSummary(
+                id=a.id, number=a.number, status=a.status, created_at=a.created_at, severity_counts=a.severity_counts, issue_count=a.issue_count
+            )
+        source = None
+        if p.source_type == "zip":
+            source = {"type": "zip", "fileName": p.source_name}
+        elif p.source_type == "github":
+            source = {"type": "github", "url": p.source_name, "commit": p.source_commit or ""}
+        n, lines = fstats.get(p.id, (0, 0))
+        out.append(
+            ProjectOut(
+                id=str(p.id),
+                name=p.name,
+                description=p.description,
+                source=source,
+                file_count=n,
+                line_count=lines,
+                created_at=p.created_at,
+                updated_at=p.updated_at,
+                latest_analysis=summary,
+            )
+        )
+    return out
+
+
+def file_out(f: SourceFile | AnalysisFile) -> SourceFileOut:
+    return SourceFileOut(id=str(f.id), path=f.path, checksum=f.checksum, size=f.size, line_count=f.line_count)
+
+
+def issue_out(r: AnalysisResult) -> IssueOut:
+    review = None
+    if r.review:
+        rv = r.review
+        review = AiReviewOut(
+            cause=rv.cause,
+            impact=rv.impact,
+            condition=rv.condition,
+            recommendation=rv.recommendation,
+            confidence=rv.confidence,  # type: ignore[arg-type]
+            model_name=rv.model_name,
+            patch=Patch.model_validate(rv.patch) if rv.patch else None,
+        )
+    return IssueOut(
+        id=str(r.id),
+        analysis_id=str(r.job_id),
+        file_id=str(r.file_id),
+        path=r.file.path,
+        rule_id=r.rule_id,
+        source=r.source,  # type: ignore[arg-type]
+        severity=r.severity,  # type: ignore[arg-type]
+        cwe=r.cwe,
+        title=r.title,
+        message=r.message,
+        line_start=r.line_start,
+        line_end=r.line_end,
+        fingerprint=r.fingerprint,
+        triage=r.triage,  # type: ignore[arg-type]
+        ai_review=review,
+    )

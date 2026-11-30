@@ -21,10 +21,22 @@ export function validateEmail(email: string): string | null {
   return null
 }
 
-export function validatePassword(pw: string): string | null {
-  if (pw.length < 8) return '비밀번호는 8자 이상이어야 합니다.'
+/** 영문 대문자·소문자·숫자·특수문자 중 포함된 종류 수 */
+export function passwordClasses(pw: string): number {
+  return [/[A-Z]/, /[a-z]/, /[0-9]/, /[^A-Za-z0-9\s]/].filter((r) => r.test(pw)).length
+}
+
+/**
+ * 「개인정보의 안전성 확보조치 기준」 해설서 권고:
+ * 3종류 이상 8자 이상 또는 2종류 이상 10자 이상. 서버(backend/app/security.py)와 같은 규칙.
+ */
+export function validatePassword(pw: string, email = ''): string | null {
   if (pw.length > 128) return '비밀번호는 128자 이하여야 합니다.'
-  if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return '영문과 숫자를 모두 포함해야 합니다.'
+  const n = passwordClasses(pw)
+  if (!((n >= 3 && pw.length >= 8) || (n >= 2 && pw.length >= 10)))
+    return '영문 대·소문자, 숫자, 특수문자 중 3종류 이상 8자 이상 또는 2종류 이상 10자 이상이어야 합니다.'
+  const local = email.split('@')[0].toLowerCase()
+  if (local.length >= 4 && pw.toLowerCase().includes(local)) return '비밀번호에 이메일 아이디를 포함할 수 없습니다.'
   return null
 }
 

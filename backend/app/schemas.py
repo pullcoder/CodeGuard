@@ -1,0 +1,176 @@
+"""API 요청·응답 스키마. JSON 키는 camelCase (docs/API.md, frontend/src/api/types.ts 와 동일)."""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
+
+Severity = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
+Status = Literal["PENDING", "PREPROCESSING", "STATIC_ANALYSIS", "AI_ANALYSIS", "COMPLETED", "FAILED", "CANCELLED"]
+SEVERITIES: list[str] = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
+RUNNING: set[str] = {"PENDING", "PREPROCESSING", "STATIC_ANALYSIS", "AI_ANALYSIS"}
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, serialize_by_alias=True)
+
+
+# ---------- 인증 ----------
+
+
+class RegisterRequest(Model):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=128)
+    agree_privacy: bool = False
+
+
+class LoginRequest(Model):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=128)
+
+
+class UserOut(Model):
+    id: str
+    email: str
+    created_at: datetime
+
+
+class AuthResponse(Model):
+    user: UserOut
+
+
+# ---------- 프로젝트 ----------
+
+
+class ProjectRequest(Model):
+    name: str = Field(max_length=200)
+    description: str | None = Field(default=None, max_length=1000)
+
+
+class GithubImportRequest(Model):
+    url: str = Field(max_length=300)
+
+
+class AnalysisSummary(Model):
+    id: str
+    number: int
+    status: Status
+    created_at: datetime
+    severity_counts: dict[str, int]
+    issue_count: int
+
+
+class ProjectOut(Model):
+    id: str
+    name: str
+    description: str
+    language: Literal["python"] = "python"
+    source: dict | None
+    file_count: int
+    line_count: int
+    created_at: datetime
+    updated_at: datetime
+    latest_analysis: AnalysisSummary | None
+
+
+class SourceFileOut(Model):
+    id: str
+    path: str
+    language: str = "python"
+    checksum: str
+    size: int
+    line_count: int
+
+
+class FileContentOut(Model):
+    file_id: str
+    path: str
+    content: str
+
+
+# ---------- 분석 ----------
+
+
+class AnalysisOptions(Model):
+    ai_review: bool = True
+
+
+class ToolVersions(Model):
+    semgrep: str
+    ruleset: str
+    model: str | None
+
+
+class AnalysisOut(Model):
+    id: str
+    project_id: str
+    number: int
+    status: Status
+    options: AnalysisOptions
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
+    duration_ms: int | None
+    severity_counts: dict[str, int]
+    issue_count: int
+    source_counts: dict[str, int]
+    file_count: int
+    tool_versions: ToolVersions
+    error: str | None
+    parent_analysis_id: str | None
+    applied_issue_id: str | None
+
+
+class Patch(Model):
+    line_start: int
+    line_end: int
+    original: list[str]
+    replacement: list[str]
+
+
+class AiReviewOut(Model):
+    cause: str
+    impact: str
+    condition: str
+    recommendation: str
+    confidence: Literal["low", "medium", "high"]
+    model_name: str
+    patch: Patch | None
+
+
+class IssueOut(Model):
+    id: str
+    analysis_id: str
+    file_id: str
+    path: str
+    rule_id: str
+    source: Literal["semgrep", "llm"]
+    severity: Severity
+    cwe: str | None
+    title: str
+    message: str
+    line_start: int
+    line_end: int
+    fingerprint: str
+    triage: Literal["open", "false_positive"]
+    ai_review: AiReviewOut | None
+
+
+class TriageRequest(Model):
+    triage: Literal["open", "false_positive"]
+
+
+class ComparisonOut(Model):
+    base_analysis_id: str
+    resolved: list[IssueOut]
+    introduced: list[IssueOut]
+    unchanged: int
+
+
+class MetaOut(Model):
+    ai_available: bool
+    model: str | None
+    semgrep: str
+    ruleset: str
+    consent_version: str

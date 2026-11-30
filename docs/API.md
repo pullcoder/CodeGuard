@@ -6,7 +6,9 @@
 ## 공통
 
 - 기본 경로: `/api`
-- 인증: `Authorization: Bearer <accessToken>` (가입·로그인 제외 전부 필요)
+- 인증: 세션 쿠키 `cg_session` (httpOnly, SameSite=Lax, Path=/api). 가입·로그인 응답이 설정한다.
+- **CSRF**: GET/HEAD/OPTIONS 외 모든 요청에 `X-Requested-With: codeguard` 헤더 필수 (없으면 403 `CSRF`)
+- API 문서(Swagger): `/api/docs`
 - 요청·응답 본문: JSON (업로드만 `multipart/form-data`)
 - 시간: ISO 8601 UTC 문자열
 - 오류 응답 형식:
@@ -17,22 +19,28 @@
 
 | 상태 | 사용 |
 |---|---|
-| 400 | 잘못된 파일 (`INVALID_FILE`, `INVALID_ZIP`) |
+| 400 | 잘못된 파일·저장소 (`INVALID_FILE`, `INVALID_ZIP`, `NO_SOURCE`, `INVALID_REPO`, `CLONE_FAILED`) |
 | 401 | 인증 필요·실패 (`UNAUTHORIZED`, `INVALID_CREDENTIALS`) |
+| 403 | CSRF 헤더 누락 (`CSRF`) |
+| 429 | 로그인 실패 반복으로 잠김 (`ACCOUNT_LOCKED`) |
 | 404 | 없음 **또는 다른 사용자의 리소스** (존재 여부를 노출하지 않음) |
 | 409 | 상태 충돌 (`EMAIL_TAKEN`, `NAME_TAKEN`, `NO_SOURCE`, `ALREADY_RUNNING`, `NOT_RUNNING`, `NO_PATCH`, `PATCH_CONFLICT`) |
-| 422 | 입력 검증 실패 (`VALIDATION`) |
+| 422 | 입력 검증 실패 (`VALIDATION`, `CONSENT_REQUIRED`) |
 
 ## 인증
 
 | Method | Path | 요청 | 응답 |
 |---|---|---|---|
-| POST | `/auth/register` | `{ email, password }` | `AuthResponse` |
-| POST | `/auth/login` | `{ email, password }` | `AuthResponse` |
+| POST | `/auth/register` | `{ email, password, agreePrivacy: true }` | 201 `AuthResponse` + 쿠키 |
+| POST | `/auth/login` | `{ email, password }` | `AuthResponse` + 쿠키 |
+| POST | `/auth/logout` | — | 204 (서버 세션 삭제) |
 | GET | `/auth/me` | — | `User` |
+| GET | `/meta` | — | `{ aiAvailable, model, semgrep, ruleset, consentVersion }` (인증 불필요) |
 
-- 비밀번호: 8~128자, 영문·숫자 포함. 서버는 bcrypt/argon2로 해시 저장.
-- 로그인 실패 메시지는 계정 존재 여부와 무관하게 동일.
+- 비밀번호: 영문 대·소문자·숫자·특수문자 중 3종류 이상 8자 이상 또는 2종류 이상 10자 이상, 이메일 아이디 포함 금지. Argon2id 해시 저장.
+- 개인정보 수집·이용 동의(`agreePrivacy`)가 없으면 422 `CONSENT_REQUIRED`.
+- 로그인 5회 실패 시 10분 잠금 (429). 실패 메시지는 계정 존재 여부와 무관하게 동일.
+- 자세한 내용: `docs/SECURITY.md`
 
 ## 프로젝트
 
@@ -69,6 +77,8 @@
 | GET | `/analyses/{analysisId}/comparison` | — | `AnalysisComparison \| null` |
 
 - 프로젝트당 진행 중인 분석은 하나만 허용 (`409 ALREADY_RUNNING`).
+- 서버에 LLM이 설정되지 않았으면 `aiReview`는 무시되고 `AI_ANALYSIS` 단계를 건너뛴다 (`toolVersions.model = null`).
+- 분석 완료 전에는 `issues`가 빈 배열이다.
 - 상태: `PENDING → PREPROCESSING → STATIC_ANALYSIS → AI_ANALYSIS(aiReview일 때) → COMPLETED | FAILED | CANCELLED`
 - 프론트는 진행 중일 때 `GET /analyses/{id}`를 1초 간격으로 폴링한다.
 - `comparison`은 제안 적용 재분석(`parentAnalysisId` 있음)이 완료된 경우에만 값이 있다. 이슈 비교는 `fingerprint` 기준.
@@ -89,7 +99,7 @@
 type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO'
 type AnalysisStatus = 'PENDING' | 'PREPROCESSING' | 'STATIC_ANALYSIS' | 'AI_ANALYSIS' | 'COMPLETED' | 'FAILED' | 'CANCELLED'
 
-interface AuthResponse { accessToken: string; user: User }
+interface AuthResponse { user: User }
 interface User { id: string; email: string; createdAt: string }
 
 interface Project {

@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { zipSync, strToU8 } from 'fflate'
-import { ApiError, tokenStore } from '../client'
-import { mockApi as api, mockTiming, resetMockDb } from './mockApi'
+import { ApiError } from '../client'
+import { mockApi as api, mockSession, mockTiming, resetMockDb } from './mockApi'
 
 const zipFile = (entries: Record<string, string>, name = 'src.zip') =>
   new File([zipSync(Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, strToU8(v)])))], name, { type: 'application/zip' })
 
+const PW = 'Pass!word1'
+
 async function signUp(email = 'a@test.dev') {
-  const res = await api.register(email, 'pass1234')
-  tokenStore.set(res.accessToken)
-  return res
+  return api.register(email, PW, true)
 }
 
 const fullStages = { ...mockTiming.stages }
@@ -30,7 +30,7 @@ async function expectApiError(p: Promise<unknown>, status: number) {
 
 beforeEach(() => {
   resetMockDb()
-  tokenStore.set(null)
+  mockSession.set(null)
   mockTiming.latency = 0
   for (const k of Object.keys(mockTiming.stages)) mockTiming.stages[k] = 1
 })
@@ -38,14 +38,15 @@ beforeEach(() => {
 describe('인증', () => {
   it('가입 후 로그인할 수 있고, 틀린 비밀번호는 거부된다', async () => {
     await signUp()
-    expect((await api.login('A@test.dev', 'pass1234')).user.email).toBe('a@test.dev')
-    await expectApiError(api.login('a@test.dev', 'wrong1234'), 401)
-    await expectApiError(api.login('nobody@test.dev', 'pass1234'), 401)
+    expect((await api.login('A@test.dev', PW)).user.email).toBe('a@test.dev')
+    await expectApiError(api.login('a@test.dev', 'Wrong!pass1'), 401)
+    await expectApiError(api.login('nobody@test.dev', PW), 401)
   })
   it('중복 가입과 약한 비밀번호를 거부한다', async () => {
     await signUp()
-    await expectApiError(api.register('a@test.dev', 'pass1234'), 409)
-    await expectApiError(api.register('b@test.dev', 'short'), 422)
+    await expectApiError(api.register('a@test.dev', PW, true), 409)
+    await expectApiError(api.register('b@test.dev', 'short', true), 422)
+    await expectApiError(api.register('c@test.dev', PW, false), 422)
   })
   it('토큰 없이는 401', async () => {
     await expectApiError(api.listProjects(), 401)

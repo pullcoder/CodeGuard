@@ -6,7 +6,7 @@ import { ThemeToggle } from '../components/AppShell'
 import { Button, Field, Logo } from '../components/ui'
 import { validateEmail, validatePassword } from '../lib/validation'
 
-const DEMO = { email: 'demo@codeguard.dev', password: 'demo1234' }
+const DEMO = { email: 'demo@codeguard.dev', password: 'Guard!pass2026' }
 
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { user, login, register } = useAuth()
@@ -15,6 +15,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [agree, setAgree] = useState(false)
   const [errors, setErrors] = useState<Record<string, string | null>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -40,12 +41,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     e.preventDefault()
     const next = {
       email: validateEmail(email),
-      password: isRegister ? validatePassword(password) : password ? null : '비밀번호를 입력하세요.',
+      password: isRegister ? validatePassword(password, email) : password ? null : '비밀번호를 입력하세요.',
       confirm: isRegister && confirm !== password ? '비밀번호가 일치하지 않습니다.' : null,
+      agree: isRegister && !agree ? '개인정보 수집·이용에 동의해야 합니다.' : null,
     }
     setErrors(next)
     if (Object.values(next).some(Boolean)) return
-    run(() => (isRegister ? register(email, password) : login(email, password)))
+    run(() => (isRegister ? register(email, password, agree) : login(email, password)))
   }
 
   function demo() {
@@ -53,7 +55,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       try {
         await login(DEMO.email, DEMO.password)
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401) await register(DEMO.email, DEMO.password)
+        if (e instanceof ApiError && e.status === 401) await register(DEMO.email, DEMO.password, true)
         else throw e
       }
     })
@@ -78,10 +80,33 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               error={errors.password}
-              hint={isRegister ? '8자 이상, 영문과 숫자 포함' : undefined}
+              hint={isRegister ? '대·소문자, 숫자, 특수문자 중 3종류 8자 이상 또는 2종류 10자 이상' : undefined}
             />
             {isRegister && (
               <Field label="비밀번호 확인" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errors.confirm} />
+            )}
+            {isRegister && (
+              <fieldset className="m-0 flex flex-col gap-2 border border-line p-3">
+                <legend className="px-1 text-xs font-semibold text-muted">개인정보 수집·이용 동의 (필수)</legend>
+                <dl className="m-0 grid grid-cols-[64px_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
+                  <dt className="text-muted">항목</dt>
+                  <dd className="m-0">이메일, 비밀번호(암호화 저장), 접속 기록(IP, 브라우저 정보)</dd>
+                  <dt className="text-muted">목적</dt>
+                  <dd className="m-0">회원 식별, 로그인, 보안 사고 대응</dd>
+                  <dt className="text-muted">보유 기간</dt>
+                  <dd className="m-0">회원 탈퇴 시까지 (접속 기록은 관련 법령에 따른 기간)</dd>
+                </dl>
+                <p className="m-0 text-xs text-muted">동의하지 않을 수 있으며, 이 경우 가입할 수 없습니다.</p>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} aria-invalid={!!errors.agree} />
+                  위 내용에 동의합니다.
+                </label>
+                {errors.agree && (
+                  <span role="alert" className="text-xs text-crit">
+                    {errors.agree}
+                  </span>
+                )}
+              </fieldset>
             )}
             {formError && (
               <p role="alert" className="m-0 bg-crit-bg px-2.5 py-2 text-crit">

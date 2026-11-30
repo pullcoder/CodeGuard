@@ -1,0 +1,160 @@
+# CodeGuard Python 규칙셋
+# 오프라인 격리 환경(네트워크 차단)에서 실행되므로 레지스트리 규칙 대신 저장소에 포함된 규칙을 사용한다.
+# metadata.cg_severity: CRITICAL | HIGH | MEDIUM | LOW | INFO
+# metadata.title: 화면에 표시할 한국어 제목
+
+rules:
+  - id: codeguard.python.sqli.formatted-sql
+    languages: [python]
+    severity: ERROR
+    message: 문자열 포매팅으로 조립한 SQL이 실행됩니다. 파라미터 바인딩을 사용하세요.
+    metadata: { cwe: CWE-89, cg_severity: CRITICAL, title: 문자열 포매팅으로 만든 SQL 쿼리 }
+    pattern-either:
+      - pattern: $DB.execute(f"...", ...)
+      - pattern: $DB.execute("..." % $X, ...)
+      - pattern: $DB.execute("...".format(...), ...)
+      - pattern: $DB.execute("..." + $X, ...)
+      - pattern: |
+          $Q = f"..."
+          ...
+          $DB.execute($Q, ...)
+      - pattern: |
+          $Q = "..." % $X
+          ...
+          $DB.execute($Q, ...)
+      - pattern: |
+          $Q = "...".format(...)
+          ...
+          $DB.execute($Q, ...)
+      - pattern: |
+          $Q = "..." + $X
+          ...
+          $DB.execute($Q, ...)
+
+  - id: codeguard.python.cmdi.subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: subprocess 호출에 shell=True가 사용되었습니다. 인자 리스트로 전달하세요.
+    metadata: { cwe: CWE-78, cg_severity: HIGH, title: shell=True로 셸 명령 실행 }
+    pattern: subprocess.$FN(..., shell=True, ...)
+
+  - id: codeguard.python.cmdi.os-system
+    languages: [python]
+    severity: ERROR
+    message: os.system/os.popen에 문자열 리터럴이 아닌 값이 전달됩니다.
+    metadata: { cwe: CWE-78, cg_severity: HIGH, title: os.system 명령 실행 }
+    patterns:
+      - pattern-either:
+          - pattern: os.system($X)
+          - pattern: os.popen($X, ...)
+      - pattern-not: os.system("...")
+      - pattern-not: os.popen("...", ...)
+
+  - id: codeguard.python.deserialization.pickle
+    languages: [python]
+    severity: ERROR
+    message: 신뢰할 수 없는 데이터를 pickle로 역직렬화하면 임의 코드가 실행될 수 있습니다.
+    metadata: { cwe: CWE-502, cg_severity: HIGH, title: pickle 역직렬화 }
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+      - pattern: cPickle.load(...)
+      - pattern: cPickle.loads(...)
+
+  - id: codeguard.python.deserialization.yaml-load
+    languages: [python]
+    severity: WARNING
+    message: yaml.load()는 임의 객체를 생성할 수 있습니다. yaml.safe_load()를 사용하세요.
+    metadata: { cwe: CWE-502, cg_severity: MEDIUM, title: yaml.load() 사용 }
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+      - pattern-not: yaml.load(..., Loader=SafeLoader, ...)
+      - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+
+  - id: codeguard.python.injection.eval
+    languages: [python]
+    severity: ERROR
+    message: eval/exec는 문자열을 코드로 실행합니다.
+    metadata: { cwe: CWE-95, cg_severity: HIGH, title: eval()/exec() 사용 }
+    patterns:
+      - pattern-either:
+          - pattern: eval($X, ...)
+          - pattern: exec($X, ...)
+      - pattern-not: eval("...", ...)
+      - pattern-not: exec("...", ...)
+
+  - id: codeguard.python.tls.verify-disabled
+    languages: [python]
+    severity: ERROR
+    message: verify=False로 TLS 인증서 검증이 꺼져 있습니다.
+    metadata: { cwe: CWE-295, cg_severity: HIGH, title: TLS 인증서 검증 비활성화 }
+    pattern-either:
+      - pattern: requests.$FN(..., verify=False, ...)
+      - pattern: httpx.$FN(..., verify=False, ...)
+      - pattern: $S.$FN(..., verify=False, ...)
+
+  - id: codeguard.python.secrets.hardcoded
+    languages: [python]
+    severity: ERROR
+    message: 소스코드에 비밀번호·키로 보이는 값이 있습니다. 환경 변수나 비밀 관리 도구를 사용하세요.
+    metadata: { cwe: CWE-798, cg_severity: HIGH, title: 하드코딩된 비밀값 }
+    patterns:
+      - pattern: $NAME = "$VALUE"
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|TOKEN)[A-Z0-9_]*$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^.{4,}$
+
+  - id: codeguard.python.crypto.weak-hash
+    languages: [python]
+    severity: WARNING
+    message: MD5/SHA1은 충돌 공격에 취약합니다. 보안 목적이면 SHA-256 이상을 사용하세요.
+    metadata: { cwe: CWE-327, cg_severity: MEDIUM, title: 취약한 해시 알고리즘 }
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+      - pattern: hashlib.new("md5", ...)
+      - pattern: hashlib.new("sha1", ...)
+
+  - id: codeguard.python.tempfile.mktemp
+    languages: [python]
+    severity: WARNING
+    message: tempfile.mktemp()는 경쟁 조건에 취약합니다. mkstemp()나 NamedTemporaryFile()을 사용하세요.
+    metadata: { cwe: CWE-377, cg_severity: MEDIUM, title: 안전하지 않은 임시 파일 생성 }
+    pattern: tempfile.mktemp(...)
+
+  - id: codeguard.python.tempfile.hardcoded-tmp
+    languages: [python]
+    severity: INFO
+    message: /tmp 아래 예측 가능한 경로를 사용합니다.
+    metadata: { cwe: CWE-377, cg_severity: LOW, title: 고정된 임시 파일 경로 }
+    pattern-regex: '\bf?["'']/tmp/[^"''\n]*["'']'
+
+  - id: codeguard.python.web.flask-debug
+    languages: [python]
+    severity: WARNING
+    message: debug=True로 실행하면 원격 코드 실행이 가능한 디버거가 노출됩니다.
+    metadata: { cwe: CWE-489, cg_severity: MEDIUM, title: 디버그 모드 활성화 }
+    pattern: $APP.run(..., debug=True, ...)
+
+  - id: codeguard.python.crypto.insecure-random
+    languages: [python]
+    severity: INFO
+    message: random 모듈은 보안 용도(토큰·비밀번호)에 적합하지 않습니다. secrets 모듈을 사용하세요.
+    metadata: { cwe: CWE-330, cg_severity: LOW, title: 예측 가능한 난수 }
+    patterns:
+      - pattern-either:
+          - pattern: $V = random.$FN(...)
+      - metavariable-regex:
+          metavariable: $V
+          regex: (?i).*(token|secret|password|key|otp|nonce|salt).*
+
+  - id: codeguard.python.correctness.bare-except
+    languages: [python]
+    severity: INFO
+    message: except:는 KeyboardInterrupt 등 모든 예외를 삼킵니다. 처리할 예외 타입을 명시하세요.
+    metadata: { cwe: CWE-396, cg_severity: LOW, title: 모든 예외를 잡는 except }
+    pattern-regex: '(?m)^[ \t]*except[ \t]*:'

@@ -26,8 +26,15 @@ export interface User {
 }
 
 export interface AuthResponse {
-  accessToken: string
   user: User
+}
+
+export interface Meta {
+  aiAvailable: boolean
+  model: string | null
+  semgrep: string
+  ruleset: string
+  consentVersion: string
 }
 
 export type ProjectSource = { type: 'zip'; fileName: string } | { type: 'github'; url: string; commit: string }

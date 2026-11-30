@@ -5,8 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App } from '../App'
 import { AuthProvider } from '../auth/AuthContext'
-import { tokenStore } from '../api'
-import { mockTiming, resetMockDb } from '../api/mock/mockApi'
+import { mockSession, mockTiming, resetMockDb } from '../api/mock/mockApi'
 
 function renderApp(path = '/') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -23,7 +22,7 @@ function renderApp(path = '/') {
 
 beforeEach(() => {
   resetMockDb()
-  tokenStore.set(null)
+  mockSession.set(null)
   mockTiming.latency = 0
 })
 
@@ -41,7 +40,8 @@ describe('화면 흐름 (Mock API)', () => {
     await user.type(screen.getByLabelText('비밀번호 확인'), 'other')
     await user.click(screen.getByRole('button', { name: '가입하기' }))
     expect(screen.getByText('이메일 형식이 올바르지 않습니다.')).toBeInTheDocument()
-    expect(screen.getByText('비밀번호는 8자 이상이어야 합니다.')).toBeInTheDocument()
+    expect(screen.getByText(/3종류 이상 8자 이상/)).toBeInTheDocument()
+    expect(screen.getByText('개인정보 수집·이용에 동의해야 합니다.')).toBeInTheDocument()
     expect(screen.getByText('비밀번호가 일치하지 않습니다.')).toBeInTheDocument()
   })
 

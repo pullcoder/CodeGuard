@@ -1,0 +1,72 @@
+# 로컬 실행: cp .env.example .env && docker compose up --build
+# 접속: http://localhost:8080
+name: codeguard
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: codeguard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env 에 POSTGRES_PASSWORD 를 설정하세요}
+      POSTGRES_DB: codeguard
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codeguard"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    environment: &backend-env
+      CG_DATABASE_URL: postgresql+psycopg://codeguard:${POSTGRES_PASSWORD}@db:5432/codeguard
+      CG_COOKIE_SECURE: ${CG_COOKIE_SECURE:-false}
+      CG_LLM_PROVIDER: ${CG_LLM_PROVIDER:-none}
+      CG_LLM_BASE_URL: ${CG_LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      CG_LLM_MODEL: ${CG_LLM_MODEL:-}
+      CG_LLM_API_KEY: ${CG_LLM_API_KEY:-}
+      CG_SANDBOX_IMAGE: semgrep/semgrep:1.97.0
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.worker"]
+    # docker 소켓 접근을 위해 root 로 실행한다. 분석 대상 코드는 이 컨테이너가 아니라
+    # 네트워크가 차단된 별도 샌드박스 컨테이너에서만 처리된다.
+    user: root
+    environment:
+      <<: *backend-env
+      CG_WORK_DIR: /work
+      CG_SANDBOX_MODE: docker
+      CG_SANDBOX_WORK_VOLUME: codeguard-work
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - work:/work
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  work:
+    name: codeguard-work

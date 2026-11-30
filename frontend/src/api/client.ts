@@ -6,6 +6,7 @@ import type {
   CreateProjectRequest,
   FileContent,
   Issue,
+  Meta,
   Project,
   SourceFile,
   Triage,
@@ -14,9 +15,12 @@ import type {
 
 /** 화면은 이 인터페이스에만 의존한다. Mock / HTTP 구현을 교체할 수 있다. */
 export interface ApiClient {
-  register(email: string, password: string): Promise<AuthResponse>
+  /** 세션은 httpOnly 쿠키로 유지된다 (JS에서 토큰을 다루지 않음). */
+  register(email: string, password: string, agreePrivacy: boolean): Promise<AuthResponse>
   login(email: string, password: string): Promise<AuthResponse>
+  logout(): Promise<void>
   me(): Promise<User>
+  meta(): Promise<Meta>
 
   listProjects(): Promise<Project[]>
   getProject(projectId: string): Promise<Project>
@@ -48,24 +52,4 @@ export class ApiError extends Error {
     this.status = status
     this.code = code
   }
-}
-
-const TOKEN_KEY = 'cg.token'
-
-export const tokenStore = {
-  get(): string | null {
-    try {
-      return localStorage.getItem(TOKEN_KEY)
-    } catch {
-      return null
-    }
-  },
-  set(token: string | null) {
-    try {
-      if (token) localStorage.setItem(TOKEN_KEY, token)
-      else localStorage.removeItem(TOKEN_KEY)
-    } catch {
-      /* 저장소 사용 불가: 메모리 세션으로만 동작 */
-    }
-  },
 }

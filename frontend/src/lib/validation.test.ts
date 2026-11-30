@@ -64,10 +64,17 @@ describe('기타 입력 검증', () => {
     expect(validateEmail('nope')).not.toBeNull()
     expect(validateEmail('')).not.toBeNull()
   })
-  it('비밀번호: 8자 이상 + 영문·숫자', () => {
-    expect(validatePassword('abcd1234')).toBeNull()
-    expect(validatePassword('short1')).not.toBeNull()
-    expect(validatePassword('onlyletters')).not.toBeNull()
+  it.each([
+    ['abcd1234', false], // 2종류 8자
+    ['abcdefgh12', true], // 2종류 10자
+    ['Abcd123!', true], // 4종류 8자
+    ['abc12!x', false], // 7자
+    ['aaaaaaaaaaaa', false], // 1종류
+  ])('비밀번호 규칙 (서버와 동일): %s', (pw, ok) => {
+    expect(validatePassword(pw) === null).toBe(ok)
+  })
+  it('비밀번호에 이메일 아이디 포함 금지', () => {
+    expect(validatePassword('user1234!X', 'user1234@test.dev')).not.toBeNull()
   })
   it('프로젝트 이름', () => {
     expect(validateProjectName('payment-service')).toBeNull()

@@ -1,6 +1,6 @@
 // 브라우저 안에서 동작하는 Mock 백엔드. 실제 API(docs/API.md)와 같은 입출력·오류 형식을 따른다.
 import { unzipSync, strFromU8 } from 'fflate'
-import { ApiError, tokenStore, type ApiClient } from '../client'
+import { ApiError, type ApiClient } from '../client'
 import {
   SEVERITIES,
   isRunning,
@@ -9,6 +9,7 @@ import {
   type AnalysisSummary,
   type FileContent,
   type Issue,
+  type Meta,
   type Project,
   type SeverityCounts,
   type SourceFile,
@@ -40,7 +41,27 @@ interface DB {
   seq: number
 }
 
-const STORAGE_KEY = 'cg.mockdb.v1'
+const STORAGE_KEY = 'cg.mockdb.v2'
+const TOKEN_KEY = 'cg.mock.session'
+
+/** Mock 전용 세션 (실제 서버는 httpOnly 쿠키를 사용한다) */
+export const mockSession = {
+  get(): string | null {
+    try {
+      return sessionStorage.getItem(TOKEN_KEY)
+    } catch {
+      return null
+    }
+  },
+  set(userId: string | null) {
+    try {
+      if (userId) sessionStorage.setItem(TOKEN_KEY, userId)
+      else sessionStorage.removeItem(TOKEN_KEY)
+    } catch {
+      /* noop */
+    }
+  },
+}
 const MODEL = 'mock-llm (미연결)'
 const SEMGREP = { semgrep: '1.97.0', ruleset: 'p/python' }
 
@@ -96,8 +117,7 @@ async function sha256(s: string): Promise<string> {
 }
 
 function currentUser(): StoredUser {
-  const token = tokenStore.get()
-  const userId = token?.startsWith('mock.') ? token.slice(5) : null
+  const userId = mockSession.get()
   const user = db.users.find((u) => u.id === userId)
   if (!user) fail(401, 'UNAUTHORIZED', '로그인이 필요합니다.')
   return user!
@@ -284,19 +304,20 @@ async function readZip(file: File): Promise<Record<string, string>> {
   return stripCommonRoot(out)
 }
 
-/** project-main/app/x.py 처럼 최상위 폴더 하나로 감싼 ZIP이면 그 폴더를 벗긴다. */
+/** project-main/app/x.py 처럼 최상위 폴더 하나로 감싼 ZIP이면 그 폴더를 벗긴다. 그 폴더가 Python 패키지면 유지한다. */
 function stripCommonRoot(map: Record<string, string>): Record<string, string> {
   const paths = Object.keys(map)
   const first = paths[0]?.split('/')[0]
-  if (!first || !paths.every((p) => p.includes('/') && p.split('/')[0] === first)) return map
+  if (!first || `${first}/__init__.py` in map || !paths.every((p) => p.includes('/') && p.split('/')[0] === first)) return map
   return Object.fromEntries(Object.entries(map).map(([p, c]) => [p.slice(first.length + 1), c]))
 }
 
 export const mockApi: ApiClient = {
-  async register(email, password) {
+  async register(email, password, agreePrivacy) {
     await delay()
-    const e = validateEmail(email) ?? validatePassword(password)
+    const e = validateEmail(email) ?? validatePassword(password, email)
     if (e) fail(422, 'VALIDATION', e)
+    if (!agreePrivacy) fail(422, 'CONSENT_REQUIRED', '개인정보 수집·이용에 동의해야 가입할 수 있습니다.')
     const normalized = email.trim().toLowerCase()
     if (db.users.some((u) => u.email === normalized)) fail(409, 'EMAIL_TAKEN', '이미 가입된 이메일입니다.')
     const user: StoredUser = { id: id('u'), email: normalized, createdAt: now(), passwordHash: await sha256(password) }
@@ -304,7 +325,8 @@ export const mockApi: ApiClient = {
     seedDemo(user)
     save()
     const { passwordHash: _p, ...pub } = user
-    return { accessToken: `mock.${user.id}`, user: pub }
+    mockSession.set(user.id)
+    return { user: pub }
   },
 
   async login(email, password) {
@@ -313,7 +335,18 @@ export const mockApi: ApiClient = {
     // 계정 존재 여부를 구분하지 않는 동일 메시지
     if (!user || user.passwordHash !== (await sha256(password))) fail(401, 'INVALID_CREDENTIALS', '이메일 또는 비밀번호가 올바르지 않습니다.')
     const { passwordHash: _p, ...pub } = user!
-    return { accessToken: `mock.${user!.id}`, user: pub }
+    mockSession.set(user!.id)
+    return { user: pub }
+  },
+
+  async logout() {
+    await delay()
+    mockSession.set(null)
+  },
+
+  async meta(): Promise<Meta> {
+    await delay()
+    return { aiAvailable: true, model: MODEL, semgrep: SEMGREP.semgrep, ruleset: SEMGREP.ruleset, consentVersion: 'mock' }
   },
 
   async me() {

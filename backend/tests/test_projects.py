@@ -1,0 +1,121 @@
+import io
+import stat
+import zipfile
+
+import pytest
+from sqlalchemy import func, select
+
+from app.db import SessionLocal
+from app.models import FileBlob
+from app.services.sources import classify, normalize_entry_path
+
+from .conftest import new_project, signup, upload
+
+
+@pytest.mark.parametrize("p", ["../x.py", "a/../../b.py", "/abs.py", "C:/w.py", "a\\b.py", "x\0.py", ""])
+def test_rejects_dangerous_paths(p):
+    assert normalize_entry_path(p) is None
+
+
+def test_classify():
+    assert classify("app/main.py") == "source"
+    assert classify(".git/hooks/x.py") == "skip"
+    assert classify("pkg/__pycache__/m.py") == "skip"
+    assert classify("README.md") == "skip"
+    assert classify("bin/tool.exe") == "blocked"
+
+
+def test_crud_and_validation(client, user):
+    p = new_project(client, "alpha")
+    assert client.post("/api/projects", json={"name": "alpha"}).status_code == 409
+    assert client.post("/api/projects", json={"name": "../bad"}).status_code == 422
+    r = client.patch(f"/api/projects/{p['id']}", json={"name": "beta", "description": "설명"})
+    assert r.json()["name"] == "beta" and r.json()["description"] == "설명"
+    assert [x["name"] for x in client.get("/api/projects").json()] == ["beta"]
+    assert client.delete(f"/api/projects/{p['id']}").status_code == 204
+    assert client.get(f"/api/projects/{p['id']}").status_code == 404
+    assert client.get("/api/projects/not-a-uuid").status_code == 404
+
+
+def test_other_users_cannot_access(client, user):
+    p = new_project(client, "mine", {"a.py": "x = 1\n"})
+    client.cookies.clear()
+    signup(client, "intruder@test.dev")
+    pid = p["id"]
+    assert client.get(f"/api/projects/{pid}").status_code == 404
+    assert client.get(f"/api/projects/{pid}/files").status_code == 404
+    assert client.delete(f"/api/projects/{pid}").status_code == 404
+    assert upload(client, pid, {"b.py": ""}).status_code == 404
+    assert client.post(f"/api/projects/{pid}/analyses", json={"aiReview": False}).status_code == 404
+    assert client.get("/api/projects").json() == []
+
+
+def test_zip_upload_filters_and_strips_root(client, user):
+    p = new_project(client, "z")
+    r = upload(
+        client, p["id"], {"repo-main/app/main.py": "print(1)\n", "repo-main/README.md": "# x", "repo-main/.git/x.py": "", "repo-main/app/__pycache__/m.py": ""}
+    )
+    assert r.status_code == 200
+    assert r.json()["fileCount"] == 1 and r.json()["source"] == {"type": "zip", "fileName": "src.zip"}
+    files = client.get(f"/api/projects/{p['id']}/files").json()
+    assert [f["path"] for f in files] == ["app/main.py"]
+    assert files[0]["lineCount"] == 2 and len(files[0]["checksum"]) == 64
+
+
+@pytest.mark.parametrize(
+    "files,code",
+    [
+        ({"ok.py": "", "../../evil.py": "x"}, "INVALID_ZIP"),
+        ({"ok.py": "", "/etc/evil.py": "x"}, "INVALID_ZIP"),
+        ({"ok.py": "", "tool.exe": b"MZ"}, "INVALID_ZIP"),
+        ({"README.md": "x"}, "NO_SOURCE"),
+    ],
+)
+def test_zip_rejections(client, user, files, code):
+    p = new_project(client, "bad")
+    r = upload(client, p["id"], files)
+    assert r.status_code == 400 and r.json()["code"] == code
+
+
+def test_zip_symlink_rejected(client, user):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("ok.py", "")
+        info = zipfile.ZipInfo("link.py")
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        z.writestr(info, "/etc/passwd")
+    p = new_project(client, "sym")
+    r = client.post(f"/api/projects/{p['id']}/files", files={"file": ("s.zip", buf.getvalue(), "application/zip")})
+    assert r.status_code == 400 and "심볼릭" in r.json()["message"]
+
+
+def test_non_zip_and_corrupt(client, user):
+    p = new_project(client, "nz")
+    assert client.post(f"/api/projects/{p['id']}/files", files={"file": ("a.txt", b"x", "text/plain")}).json()["code"] == "INVALID_FILE"
+    assert client.post(f"/api/projects/{p['id']}/files", files={"file": ("a.zip", b"not a zip", "application/zip")}).json()["code"] == "INVALID_ZIP"
+
+
+def test_package_root_is_kept(client, user):
+    p = new_project(client, "pkg")
+    upload(client, p["id"], {"app/__init__.py": "", "app/x.py": "x = 1\n"})
+    assert [f["path"] for f in client.get(f"/api/projects/{p['id']}/files").json()] == ["app/__init__.py", "app/x.py"]
+
+
+def test_blob_dedup_and_cleanup(client, user):
+    a = new_project(client, "a", {"x.py": "same = 1\n"})
+    new_project(client, "b", {"y.py": "same = 1\n"})
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(FileBlob)) == 1
+    client.delete(f"/api/projects/{a['id']}")
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(FileBlob)) == 1  # b 가 아직 사용 중
+    for p in client.get("/api/projects").json():
+        client.delete(f"/api/projects/{p['id']}")
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(FileBlob)) == 0
+
+
+@pytest.mark.parametrize("url", ["https://gitlab.com/a/b", "http://github.com/a/b", "https://github.com/a", "https://github.com.evil.com/a/b", "file:///etc"])
+def test_github_url_validation(client, user, url):
+    p = new_project(client, "gh")
+    assert client.post(f"/api/projects/{p['id']}/github", json={"url": url}).status_code == 422

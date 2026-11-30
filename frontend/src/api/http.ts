@@ -1,10 +1,9 @@
-import { ApiError, tokenStore, type ApiClient } from './client'
+import { ApiError, type ApiClient } from './client'
 import type { ApiErrorBody } from './types'
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {}
-  const token = tokenStore.get()
-  if (token) headers.Authorization = `Bearer ${token}`
+  // 세션 쿠키(httpOnly)는 브라우저가 자동으로 보낸다. 상태 변경 요청에는 CSRF 방어용 헤더를 붙인다.
+  const headers: Record<string, string> = { 'X-Requested-With': 'codeguard' }
   let payload: BodyInit | undefined
   if (body instanceof FormData) payload = body
   else if (body !== undefined) {
@@ -14,13 +13,18 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
   let res: Response
   try {
-    res = await fetch(`/api${path}`, { method, headers, body: payload })
+    res = await fetch(`/api${path}`, { method, headers, body: payload, credentials: 'same-origin' })
   } catch {
     throw new ApiError(0, 'NETWORK', '서버에 연결할 수 없습니다.')
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()
-  const data = text ? JSON.parse(text) : null
+  let data: unknown = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    throw new ApiError(res.status, 'BAD_RESPONSE', `서버 응답을 해석할 수 없습니다 (${res.status})`)
+  }
   if (!res.ok) {
     const err = (data ?? {}) as Partial<ApiErrorBody>
     throw new ApiError(res.status, err.code ?? 'UNKNOWN', err.message ?? `요청 실패 (${res.status})`)
@@ -31,9 +35,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 const enc = encodeURIComponent
 
 export const httpApi: ApiClient = {
-  register: (email, password) => request('POST', '/auth/register', { email, password }),
+  register: (email, password, agreePrivacy) => request('POST', '/auth/register', { email, password, agreePrivacy }),
   login: (email, password) => request('POST', '/auth/login', { email, password }),
+  logout: () => request('POST', '/auth/logout'),
   me: () => request('GET', '/auth/me'),
+  meta: () => request('GET', '/meta'),
 
   listProjects: () => request('GET', '/projects'),
   getProject: (id) => request('GET', `/projects/${enc(id)}`),

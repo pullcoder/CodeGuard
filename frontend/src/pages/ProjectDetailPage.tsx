@@ -140,9 +140,11 @@ export function ProjectDetailPage() {
     refetchInterval: (q) => (q.state.data?.some((a) => isRunning(a.status)) ? 1500 : false),
   })
   const files = useQuery({ queryKey: ['files', projectId], queryFn: () => api.listFiles(projectId), enabled: tab === 'files' })
+  const meta = useQuery({ queryKey: ['meta'], queryFn: api.meta, staleTime: 60_000 })
+  const aiAvailable = meta.data?.aiAvailable ?? false
 
   const start = useMutation({
-    mutationFn: () => api.createAnalysis(projectId, { aiReview }),
+    mutationFn: () => api.createAnalysis(projectId, { aiReview: aiReview && aiAvailable }),
     onSuccess: (a) => {
       qc.invalidateQueries({ queryKey: ['analyses', projectId] })
       qc.invalidateQueries({ queryKey: ['projects'] })
@@ -211,9 +213,9 @@ export function ProjectDetailPage() {
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 text-muted">
-            <input type="checkbox" checked={aiReview} onChange={(e) => setAiReview(e.target.checked)} />
-            AI 리뷰 포함
+          <label className="flex items-center gap-1.5 text-muted" title={aiAvailable ? undefined : '서버에 LLM이 설정되지 않아 정적 분석만 실행합니다.'}>
+            <input type="checkbox" checked={aiReview && aiAvailable} disabled={!aiAvailable} onChange={(e) => setAiReview(e.target.checked)} />
+            {aiAvailable ? 'AI 리뷰 포함' : 'AI 리뷰 (LLM 미설정)'}
           </label>
           <Button variant="primary" onClick={() => start.mutate()} disabled={start.isPending || running || p.fileCount === 0}>
             {running ? '분석 진행 중' : '분석 실행'}

@@ -7,5 +7,5 @@ export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
 
 export const api: ApiClient = USE_MOCK ? mockApi : httpApi
 
-export { ApiError, tokenStore } from './client'
+export { ApiError } from './client'
 export * from './types'
