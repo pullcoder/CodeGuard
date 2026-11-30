@@ -195,6 +195,9 @@ def test_ai_review_masking_and_reanalysis(client, user):
     # LLM 에 비밀값·개인정보가 전달되지 않았다
     sent = "\n".join(u for _, u in fake.prompts)
     assert "sk_live_51HqExampleKey00000" not in sent and "kim@example.com" not in sent and MASK in sent
+    # 리뷰 프롬프트에 프로젝트 문맥(호출부)이 들어간다: export_report 는 다른 파일에서 호출되지 않음
+    shell_prompt = next(u for _, u in fake.prompts if "규칙: codeguard.python.cmdi.subprocess-shell-true" in u)
+    assert "프로젝트 문맥" in shell_prompt and "`export_report` 함수" in shell_prompt
     # 코드는 nonce 태그 안에 들어가고, 시스템 프롬프트가 그 태그를 지시문으로 따르지 말라고 한다
     system, user_msg = fake.prompts[0]
     nonce = re.search(r"<code-([0-9a-f]+)>", user_msg).group(1)

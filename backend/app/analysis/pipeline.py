@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..models import AiReview, AnalysisFile, AnalysisJob, AnalysisResult, FileBlob, utcnow
-from . import llm, semgrep
+from . import context, llm, semgrep
 
 log = logging.getLogger(__name__)
 
@@ -108,6 +108,7 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
 
 def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], results: list[AnalysisResult], update: Update) -> list[AnalysisResult]:
     s = get_settings()
+    index = context.build_index({p: c for p, (_, c) in files.items()})
     by_id = {f.id: (f, c) for f, c in files.values()}
     rank = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
 
@@ -115,7 +116,8 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
         update("AI_ANALYSIS")  # 취소 확인
         f, content = by_id[r.file_id]
         try:
-            rv = llm.review_issue(provider, content, f.path, r.line_start, r.line_end, r.title, r.message, r.rule_id)
+            ctx = context.caller_context(index, f.path, r.line_start) if f.path.endswith(".py") else ""
+            rv = llm.review_issue(provider, content, f.path, r.line_start, r.line_end, r.title, r.message, r.rule_id, ctx)
         except llm.LLMError as e:
             log.warning("AI 리뷰 실패 (%s): %s", r.rule_id, e)
             continue
@@ -123,13 +125,16 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
 
     extra: list[AnalysisResult] = []
     seen = {r.fingerprint for r in results}
-    for f, content in list(files.values())[: s.llm_max_scan_files]:
+    py_files = [(f, c) for f, c in files.values() if f.path.endswith(".py")]
+    # 진입점이 있거나 다른 파일에서 많이 쓰이는 파일을 먼저 본다
+    py_files.sort(key=lambda fc: (-any(fn.is_entrypoint for fn in index.funcs if fn.path == fc[0].path), -len(index.importers_of(fc[0].path)), fc[0].path))
+    for f, content in py_files[: s.llm_max_scan_files]:
         if not content.strip():
             continue
         update("AI_ANALYSIS")
         known = [(r.line_start, r.line_end) for r in results if r.file_id == f.id]
         try:
-            found = llm.find_extra(provider, content, f.path, known)
+            found = llm.find_extra(provider, content, f.path, known, context.file_context(index, f.path))
         except llm.LLMError as e:
             log.warning("AI 추가 탐지 실패 (%s): %s", f.path, e)
             continue

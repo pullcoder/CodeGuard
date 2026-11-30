@@ -25,7 +25,7 @@ from .masking import MASK, mask
 log = logging.getLogger(__name__)
 
 MAX_PATCH_LINES = 30
-CONTEXT_LINES = 40
+CONTEXT_LINES = 30
 
 
 class LLMError(Exception):
@@ -184,6 +184,7 @@ SYSTEM = """너는 Python 코드 보안·품질 검토자다. 한국어로 답�
 2. 코드에서 확인되지 않는 사실은 단정하지 말고 "확인되지 않음"이라고 쓴다. 근거가 약하면 confidence를 low로 한다.
 3. ***MASKED*** 는 보안을 위해 가린 값이다. 값을 추측하거나 패치에 넣지 마라.
 4. 줄 번호는 각 줄 앞의 번호를 그대로 쓴다.
+5. 프로젝트 문맥에 호출부가 있으면, 값이 실제로 외부 입력에서 오는지 그 코드를 근거로 판단해 condition 에 적는다.
 5. 반드시 지정된 JSON 하나만 출력한다."""
 
 REVIEW_SCHEMA = """{
@@ -274,7 +275,17 @@ def _ask(provider: Provider, nonce: str, user: str, model: type[BaseModel]) -> B
     raise LLMError(str(last)[:200])
 
 
-def review_issue(provider: Provider, content: str, path: str, line_start: int, line_end: int, title: str, message: str, rule_id: str) -> Review:
+def review_issue(
+    provider: Provider,
+    content: str,
+    path: str,
+    line_start: int,
+    line_end: int,
+    title: str,
+    message: str,
+    rule_id: str,
+    project_context: str = "",
+) -> Review:
     original_lines = content.split("\n")
     masked_lines = mask(content).split("\n")
     lo = max(1, line_start - CONTEXT_LINES)
@@ -290,7 +301,7 @@ def review_issue(provider: Provider, content: str, path: str, line_start: int, l
 
 코드 ({lo}-{hi}행):
 {fenced(numbered(masked_lines, lo, hi), nonce)}
-
+{_project_section(project_context, nonce)}
 교체 대상 원본 ({line_start}-{line_end}행):
 {fenced(chr(10).join(masked_lines[line_start - 1 : line_end]), nonce)}
 
@@ -302,7 +313,16 @@ def review_issue(provider: Provider, content: str, path: str, line_start: int, l
     return to_review(r, original_lines, (line_start, line_end))
 
 
-def find_extra(provider: Provider, content: str, path: str, known: list[tuple[int, int]]) -> list[ExtraFinding]:
+def _project_section(project_context: str, nonce: str) -> str:
+    if not project_context:
+        return ""
+    return f"""
+프로젝트 문맥 (정적 분석으로 찾은 호출 관계. condition 판단의 근거로 사용하라):
+{fenced(project_context, nonce)}
+"""
+
+
+def find_extra(provider: Provider, content: str, path: str, known: list[tuple[int, int]], project_context: str = "") -> list[ExtraFinding]:
     """정적 규칙이 놓쳤을 수 있는 논리 오류·예외 처리 문제를 찾는다."""
     original_lines = content.split("\n")
     masked_lines = mask(content).split("\n")
@@ -315,7 +335,7 @@ def find_extra(provider: Provider, content: str, path: str, known: list[tuple[in
 
 파일: {path}
 {fenced(numbered(masked_lines, 1, len(masked_lines)), nonce)}
-
+{_project_section(project_context, nonce)}
 출력 형식 (review 는 생략 가능, 확실하지 않으면 생략):
 {FINDINGS_SCHEMA}
 {PATCH_RULES}"""
