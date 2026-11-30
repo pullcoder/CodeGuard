@@ -278,7 +278,7 @@ function Workspace({ analysis }: { analysis: Analysis }) {
             <span className="truncate">{file?.path ?? '파일 없음'}</span>
             {file && (
               <span className="shrink-0 text-muted">
-                python · {file.lineCount} lines · sha {file.checksum.slice(0, 7)}
+                {file.language} · {file.lineCount} lines · sha {file.checksum.slice(0, 7)}
               </span>
             )}
           </div>

@@ -10,6 +10,9 @@
 | `app/settings.py` | 하드코딩된 API 키 |
 | `app/api/routes.py` | 모든 예외를 잡는 except |
 | `app/main.py` | 디버그용 print |
+| `requirements.txt` | 버전이 고정되지 않은 의존성 |
+| `config/settings.yaml` | 디버그 모드, 하드코딩된 DB 비밀번호 |
+| `Dockerfile` | 태그 없는 베이스 이미지, 검증 없는 원격 스크립트 실행 |
 
 ## ZIP 만들기 (Windows PowerShell)
 

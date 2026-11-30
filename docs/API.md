@@ -60,7 +60,10 @@
 - ZIP ≤ 50 MB, 엔트리 ≤ 2000개, 압축 해제 총량 ≤ 200 MB, 파일당 ≤ 1 MB
 - 역슬래시 구분자(Windows 압축 도구)는 `/`로 바꾼 뒤 검사. 절대 경로·`..`·드라이브 경로가 하나라도 있으면 **전체 거부** (Zip Slip)
 - 실행 파일(.exe .dll .so .jar .pyc 등) 포함 시 거부
-- `.py`만 저장, 숨김 폴더·`__pycache__`는 건너뜀, 최상위 공통 폴더 하나는 벗김
+- 저장 대상: `.py`, `requirements*.txt`, `*.toml`, `*.yaml/yml`, `*.ini/cfg`, `Dockerfile*`, `.env*` (최소 1개의 `.py` 필요). 숨김 폴더·`__pycache__`는 건너뜀
+- `.env` 계열은 값을 `***MASKED***`로 바꿔 저장
+- 최상위 공통 폴더 하나는 벗김 (그 폴더가 Python 패키지면 유지)
+- `SourceFile.language`: `python | requirements | toml | yaml | ini | dockerfile | env`
 - GitHub: `https://github.com/{owner}/{repo}` 형식의 공개 저장소만. 기본 브랜치 `--depth 1` clone 후 ZIP과 같은 검증
 
 ## 분석

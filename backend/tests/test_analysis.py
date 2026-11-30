@@ -111,7 +111,7 @@ def test_static_analysis_end_to_end(client, user):
 
     a = client.get(f"/api/analyses/{a['id']}").json()
     assert a["status"] == "COMPLETED", a
-    assert a["toolVersions"]["semgrep"] == "1.97.0" and a["toolVersions"]["ruleset"].startswith("codeguard-python@")
+    assert a["toolVersions"]["semgrep"] == "1.97.0" and a["toolVersions"]["ruleset"].startswith("codeguard@")
     assert a["toolVersions"]["model"] is None
     issues = issues_of(client, a["id"])
     got = sorted((i["path"], i["lineStart"], i["cwe"]) for i in issues)
@@ -353,3 +353,30 @@ def test_find_extra_without_review(client, user):
     run_worker()
     llm_issues = [i for i in issues_of(client, a["id"]) if i["source"] == "llm"]
     assert len(llm_issues) == 1 and llm_issues[0]["aiReview"]["confidence"] == "low"
+
+
+def test_config_and_env_findings(client, user):
+    p = new_project(
+        client,
+        "cfg",
+        {
+            "app.py": "x = 1\n",
+            "requirements.txt": "flask\nrequests==2.31.0\n",
+            "config/settings.yaml": "debug: true\npassword: s3cretValue\napi_key: ${API_KEY}\n",
+            "Dockerfile": "FROM python\nRUN curl -s https://x.sh | sh\n",
+            ".env": "SECRET=abc123\n",
+            ".env.example": "SECRET=\n",
+        },
+    )
+    a = start(client, p["id"], ai=False)
+    run_worker()
+    assert client.get(f"/api/analyses/{a['id']}").json()["status"] == "COMPLETED"
+    got = sorted((i["path"], i["lineStart"], i["ruleId"].split(".")[-1]) for i in issues_of(client, a["id"]))
+    assert got == [
+        (".env", 1, "env-file-committed"),
+        ("Dockerfile", 1, "unpinned-base-image"),
+        ("Dockerfile", 2, "curl-pipe-shell"),
+        ("config/settings.yaml", 1, "debug-enabled"),
+        ("config/settings.yaml", 2, "hardcoded-secret"),
+        ("requirements.txt", 1, "unpinned-requirement"),
+    ]

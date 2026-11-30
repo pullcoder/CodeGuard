@@ -1,0 +1,5 @@
+server:
+  debug: true
+  port: 8000
+database:
+  password: payments-admin-2026

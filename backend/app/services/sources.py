@@ -25,6 +25,13 @@ from ..errors import ApiError
 from ..models import FileBlob, Project, SourceFile, utcnow
 
 SOURCE_EXTENSIONS = (".py",)
+# 함께 수집해 검사하는 설정·의존성 파일
+CONFIG_EXTENSIONS = (".toml", ".yaml", ".yml", ".ini", ".cfg")
+REQUIREMENTS_RE = re.compile(r"^requirements[\w.-]*\.(txt|in)$", re.I)
+DOCKERFILE_RE = re.compile(r"^(dockerfile|containerfile)([.-][\w.-]+)?$|^[\w.-]+\.dockerfile$", re.I)
+ENV_RE = re.compile(r"^\.env(\.[\w-]+)?$")
+ENV_TEMPLATE_RE = re.compile(r"\.(example|sample|template|dist|defaults?)$", re.I)
+ENV_LINE_RE = re.compile(r"^(\s*(?:export\s+)?[A-Za-z_][\w.]*\s*=\s*)(\S.*)$")
 BLOCKED_EXTENSIONS = (".exe", ".dll", ".so", ".dylib", ".bin", ".msi", ".bat", ".cmd", ".com", ".scr", ".jar", ".class", ".pyc")
 SKIP_PARTS = {"__pycache__", "node_modules"}
 GITHUB_RE = re.compile(r"^https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100}?)(?:\.git)?/?$")
@@ -56,15 +63,47 @@ def normalize_entry_path(raw: str) -> str | None:
     return "/".join(parts)
 
 
+def file_language(path: str) -> str | None:
+    """수집 대상이면 종류를, 아니면 None."""
+    name = PurePosixPath(path).name
+    lower = name.lower()
+    if lower.endswith(SOURCE_EXTENSIONS):
+        return "python"
+    if ENV_RE.match(name):
+        return "env"
+    if REQUIREMENTS_RE.match(name):
+        return "requirements"
+    if DOCKERFILE_RE.match(name):
+        return "dockerfile"
+    for ext, lang in ((".toml", "toml"), (".yaml", "yaml"), (".yml", "yaml"), (".ini", "ini"), (".cfg", "ini")):
+        if lower.endswith(ext):
+            return lang
+    return None
+
+
 def classify(path: str) -> str:
     """'source' | 'skip' | 'blocked'"""
     lower = path.lower()
     if lower.endswith(BLOCKED_EXTENSIONS):
         return "blocked"
     parts = PurePosixPath(path).parts
-    if any(p.startswith(".") or p in SKIP_PARTS for p in parts):
+    # 숨김 폴더(.git, .venv 등)와 캐시는 건너뛴다. 숨김 파일은 .env 계열만 받는다.
+    if any(p.startswith(".") or p in SKIP_PARTS for p in parts[:-1]):
         return "skip"
-    return "source" if lower.endswith(SOURCE_EXTENSIONS) else "skip"
+    if parts[-1].startswith(".") and not ENV_RE.match(parts[-1]):
+        return "skip"
+    return "source" if file_language(path) else "skip"
+
+
+def is_env_secret_file(path: str) -> bool:
+    """실제 값이 들어 있을 수 있는 .env (템플릿 .env.example 등 제외)."""
+    name = PurePosixPath(path).name
+    return bool(ENV_RE.match(name)) and not ENV_TEMPLATE_RE.search(name)
+
+
+def mask_env(text: str) -> str:
+    """.env 파일은 값을 저장하지 않는다. 키 이름만 남기고 값을 가린다 (줄 수 유지)."""
+    return "\n".join(ENV_LINE_RE.sub(r"\1***MASKED***", line) if not line.lstrip().startswith("#") else line for line in text.split("\n"))
 
 
 def strip_common_root(files: dict[str, bytes]) -> dict[str, bytes]:
@@ -206,8 +245,9 @@ def store_blob(db: Session, text: str) -> tuple[str, int]:
 
 def replace_project_files(db: Session, project: Project, collected: Collected) -> int:
     texts = {p: t for p, raw in collected.files.items() if (t := to_text(raw)) is not None}
-    if not texts:
+    if not any(p.endswith(".py") for p in texts):
         raise bad("분석할 수 있는 Python(.py) 소스 파일이 없습니다.", "NO_SOURCE")
+    texts = {p: mask_env(t) if file_language(p) == "env" else t for p, t in texts.items()}
     db.execute(delete(SourceFile).where(SourceFile.project_id == project.id))
     for path in sorted(texts):
         checksum, size = store_blob(db, texts[path])

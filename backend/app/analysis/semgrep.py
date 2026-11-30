@@ -39,7 +39,7 @@ def ruleset_version() -> str:
     h = hashlib.sha256()
     for r in rules:
         h.update(r.read_bytes())
-    return f"codeguard-python@{h.hexdigest()[:12]}"
+    return f"codeguard@{h.hexdigest()[:12]}"
 
 
 @lru_cache

@@ -130,3 +130,54 @@ def test_blob_dedup_and_cleanup(client, user):
 def test_github_url_validation(client, user, url):
     p = new_project(client, "gh")
     assert client.post(f"/api/projects/{p['id']}/github", json={"url": url}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "path,kind",
+    [
+        ("requirements.txt", "requirements"),
+        ("requirements-dev.txt", "requirements"),
+        ("pyproject.toml", "toml"),
+        ("conf/app.yaml", "yaml"),
+        ("setup.cfg", "ini"),
+        ("Dockerfile", "dockerfile"),
+        ("docker/Dockerfile.prod", "dockerfile"),
+        (".env", "env"),
+        (".env.production", "env"),
+        ("README.md", None),
+        ("data.json", None),
+    ],
+)
+def test_file_language(path, kind):
+    from app.services.sources import file_language
+
+    assert file_language(path) == kind
+
+
+def test_config_files_collected_and_env_values_masked(client, user):
+    from app.db import SessionLocal
+    from app.models import FileBlob, SourceFile
+
+    p = new_project(client, "cfg")
+    files = {
+        "app.py": "x = 1\n",
+        "requirements.txt": "flask\n",
+        "Dockerfile": "FROM python\n",
+        ".env": "# local\nDB_PASSWORD=hunter2-real\nEMPTY=\n",
+        ".git/config": "[core]",
+        ".venv/lib/x.py": "",
+        ".hidden.yaml": "a: 1",
+    }
+    assert upload(client, p["id"], files).status_code == 200
+    listed = {f["path"]: f["language"] for f in client.get(f"/api/projects/{p['id']}/files").json()}
+    assert listed == {".env": "env", "Dockerfile": "dockerfile", "app.py": "python", "requirements.txt": "requirements"}
+    with SessionLocal() as db:
+        env = db.scalar(select(SourceFile).where(SourceFile.path == ".env"))
+        content = db.get(FileBlob, env.checksum).content
+    assert "hunter2-real" not in content and "DB_PASSWORD=***MASKED***" in content and "EMPTY=" in content
+
+
+def test_config_only_upload_is_rejected(client, user):
+    p = new_project(client, "only-cfg")
+    r = upload(client, p["id"], {"requirements.txt": "flask\n"})
+    assert r.status_code == 400 and r.json()["code"] == "NO_SOURCE"

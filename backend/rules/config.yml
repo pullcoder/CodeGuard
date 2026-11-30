@@ -1,0 +1,48 @@
+# CodeGuard 설정·의존성 파일 규칙 (generic 모드, 정규식 기반)
+# metadata.cg_severity / metadata.title 은 python.yml 과 같은 의미
+
+rules:
+  - id: codeguard.config.hardcoded-secret
+    languages: [generic]
+    severity: ERROR
+    message: 설정 파일에 비밀번호·키로 보이는 값이 그대로 들어 있습니다. 환경 변수나 비밀 관리 도구로 옮기세요.
+    metadata: { cwe: CWE-798, cg_severity: HIGH, title: 설정 파일의 하드코딩된 비밀값 }
+    paths:
+      include: ["*.yaml", "*.yml", "*.toml", "*.ini", "*.cfg", "Dockerfile", "Dockerfile.*", "*.dockerfile", "Containerfile"]
+    pattern-regex: '(?im)^[ \t-]*(?:(?:ENV|ARG)[ \t]+)?["'']?[\w.-]*(?:password|passwd|secret|api_?key|access_?key|private_?key|token)[\w.-]*["'']?[ \t]*[:=][ \t]*["'']?(?![$<*{]|\*\*\*|none\b|null\b|changeme\b|change-me\b)[^\s"''#]{4,}'
+
+  - id: codeguard.config.debug-enabled
+    languages: [generic]
+    severity: WARNING
+    message: 디버그 모드가 켜져 있습니다. 운영 환경에서는 내부 정보와 디버거가 노출될 수 있습니다.
+    metadata: { cwe: CWE-489, cg_severity: MEDIUM, title: 설정 파일의 디버그 모드 }
+    paths:
+      include: ["*.yaml", "*.yml", "*.toml", "*.ini", "*.cfg"]
+    pattern-regex: '(?im)^[ \t]*["'']?debug["'']?[ \t]*[:=][ \t]*["'']?(?:true|1|on|yes)\b'
+
+  - id: codeguard.deps.unpinned-requirement
+    languages: [generic]
+    severity: INFO
+    message: 의존성 버전이 고정되지 않았습니다. 빌드마다 다른 버전이 설치되어 재현성과 공급망 보안이 떨어집니다.
+    metadata: { cwe: CWE-1104, cg_severity: LOW, title: 버전이 고정되지 않은 의존성 }
+    paths:
+      include: ["requirements*.txt", "requirements*.in"]
+    pattern-regex: '(?m)^[A-Za-z0-9][A-Za-z0-9._-]*(?:\[[A-Za-z0-9,._-]+\])?[ \t]*(?:#.*)?$'
+
+  - id: codeguard.docker.unpinned-base-image
+    languages: [generic]
+    severity: INFO
+    message: 베이스 이미지 태그가 없거나 latest 입니다. 특정 버전으로 고정하세요.
+    metadata: { cwe: CWE-1104, cg_severity: LOW, title: 고정되지 않은 베이스 이미지 }
+    paths:
+      include: ["Dockerfile", "Dockerfile.*", "*.dockerfile", "Containerfile"]
+    pattern-regex: '(?im)^[ \t]*FROM[ \t]+(?:--platform=\S+[ \t]+)?(?!scratch\b)[^\s:@$]+(?::latest)?(?:[ \t]+AS[ \t]+\S+)?[ \t]*$'
+
+  - id: codeguard.docker.curl-pipe-shell
+    languages: [generic]
+    severity: WARNING
+    message: 내려받은 스크립트를 검증 없이 셸로 실행합니다.
+    metadata: { cwe: CWE-494, cg_severity: MEDIUM, title: 검증 없는 원격 스크립트 실행 }
+    paths:
+      include: ["Dockerfile", "Dockerfile.*", "*.dockerfile", "Containerfile"]
+    pattern-regex: '(?i)\b(?:curl|wget)\b[^|\n]*\|[ \t]*(?:sudo[ \t]+)?(?:ba|z)?sh\b'

@@ -19,6 +19,7 @@ from ..schemas import (
     SourceFileOut,
     ToolVersions,
 )
+from .sources import file_language
 
 
 def zero_counts() -> dict[str, int]:
@@ -125,7 +126,7 @@ def projects_out(db: Session, projects: list[Project]) -> list[ProjectOut]:
 
 
 def file_out(f: SourceFile | AnalysisFile) -> SourceFileOut:
-    return SourceFileOut(id=str(f.id), path=f.path, checksum=f.checksum, size=f.size, line_count=f.line_count)
+    return SourceFileOut(id=str(f.id), path=f.path, language=file_language(f.path) or "text", checksum=f.checksum, size=f.size, line_count=f.line_count)
 
 
 def issue_out(r: AnalysisResult) -> IssueOut:

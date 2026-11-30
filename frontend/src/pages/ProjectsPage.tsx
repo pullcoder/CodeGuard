@@ -140,7 +140,7 @@ function NewProject() {
                     {errors.source}
                   </span>
                 ) : (
-                  <span className="text-xs text-muted">.py 파일만 분석합니다. 실행 파일이 포함된 ZIP은 거부됩니다.</span>
+                  <span className="text-xs text-muted">Python 소스와 설정 파일(requirements, toml, yaml, ini, Dockerfile, .env)을 분석합니다. .env 의 값은 가려서 저장합니다. 실행 파일이 포함된 ZIP은 거부됩니다.</span>
                 )}
               </>
             ) : (

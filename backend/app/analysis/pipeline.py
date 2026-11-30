@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..models import AiReview, AnalysisFile, AnalysisJob, AnalysisResult, FileBlob, utcnow
+from ..services.sources import is_env_secret_file
 from . import context, llm, semgrep
+from .masking import MASK
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +89,7 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
                     fingerprint=fp,
                 )
             )
+        results.extend(env_file_findings(job, files))
 
         # 3) AI 분석 (설정된 경우)
         provider = llm.get_provider()
@@ -162,6 +165,35 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
             res.review = make_review(x.review, provider.model_name)
             extra.append(res)
     return extra
+
+
+ENV_RULE = "codeguard.config.env-file-committed"
+
+
+def env_file_findings(job: AnalysisJob, files: dict[str, tuple[AnalysisFile, str]]) -> list[AnalysisResult]:
+    """값이 들어 있는 .env 파일이 소스에 포함되면 경고한다. (값은 수집 단계에서 이미 가려 저장했다.)"""
+    out = []
+    for path, (f, content) in files.items():
+        if not is_env_secret_file(path) or MASK not in content:
+            continue
+        out.append(
+            AnalysisResult(
+                id=uuid.uuid4(),
+                job_id=job.id,
+                file_id=f.id,
+                rule_id=ENV_RULE,
+                source="semgrep",
+                severity="HIGH",
+                cwe="CWE-312",
+                title="환경 변수 파일(.env)이 포함됨",
+                message="비밀값이 들어 있을 수 있는 .env 파일이 소스에 포함되어 있습니다. 저장소에서 제거하고 .gitignore 에 추가한 뒤, "
+                "이미 공유되었다면 키를 폐기·재발급하세요. (CodeGuard 는 이 파일의 값을 가려서 저장했습니다.)",
+                line_start=1,
+                line_end=1,
+                fingerprint=fingerprint(ENV_RULE, path, ""),
+            )
+        )
+    return out
 
 
 def make_review(rv: llm.Review, model: str) -> AiReview:

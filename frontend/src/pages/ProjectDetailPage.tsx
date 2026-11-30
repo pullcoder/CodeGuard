@@ -65,6 +65,7 @@ function FileTable({ files }: { files: SourceFile[] }) {
         <thead>
           <tr>
             <th className={th}>경로</th>
+            <th className={th}>종류</th>
             <th className={cx(th, 'text-right')}>줄</th>
             <th className={cx(th, 'text-right')}>크기</th>
             <th className={th}>체크섬</th>
@@ -74,6 +75,7 @@ function FileTable({ files }: { files: SourceFile[] }) {
           {files.map((f) => (
             <tr key={f.id}>
               <td className={td}>{f.path}</td>
+              <td className={cx(td, 'text-muted')}>{f.language}</td>
               <td className={cx(td, 'text-right text-muted')}>{f.lineCount}</td>
               <td className={cx(td, 'text-right text-muted')}>{formatBytes(f.size)}</td>
               <td className={cx(td, 'text-muted')}>{f.checksum.slice(0, 12)}</td>
