@@ -2,7 +2,8 @@
 
 1. 대상 함수 선택: 모듈 최상위 함수 중 이슈가 있는 함수 우선, 테스트·진입점(라우트) 제외
 2. LLM 으로 함수별 pytest 파일 생성 (민감정보 마스킹, 문법·형식 검증)
-3. 테스트 러너 샌드박스 컨테이너에서 실행 (네트워크 차단·읽기 전용·자원 제한)
+3. 테스트 러너 샌드박스 컨테이너에서 실행 (네트워크 차단·읽기 전용·자원 제한).
+   설치되지 않은 의존성은 러너가 가짜 모듈로 대체하고, 대체 목록을 결과에 남긴다.
 4. junit 결과와 coverage 를 함수별로 집계
 
 생성 코드는 신뢰하지 않는다. 호스트에서 실행하지 않으며, docker 샌드박스가 없으면 실행하지 않는다.
@@ -207,6 +208,12 @@ def outcomes(result: dict | None, generated: list[Generated]) -> tuple[dict[str,
         o.output = "\n\n".join(f"[{c['outcome']}] {c['name']}\n{c['message'].strip()}" for c in cases if c["outcome"] != "passed")[-4000:] or o.output
         o.coverage = function_coverage(result.get("coverage", {}), g.target)
         out[g.file_name] = o
+
+    stubs = result.get("stubs") or []
+    if stubs:
+        note = f"설치되지 않은 의존성은 가짜 모듈(MagicMock)로 대체해 실행했습니다: {', '.join(stubs[:20])}"
+        for o in out.values():
+            o.output = (note + ("\n\n" + o.output if o.output else ""))[-4000:]
 
     files = {g.target.path for g in generated}
     executed = sum(len(d["executed"]) for p, d in result.get("coverage", {}).items() if p in files)

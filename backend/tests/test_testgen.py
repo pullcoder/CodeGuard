@@ -122,3 +122,18 @@ def test_tests_not_generated_without_option(client, user):
     while worker.run_once():
         pass
     assert client.get(f"/api/analyses/{aid}/tests").json()["summary"]["generated"] == 0
+
+
+def test_missing_dependencies_are_stubbed(client, user):
+    llm.set_provider(FakeTestLLM())
+    project = {
+        "app/__init__.py": "",
+        "app/calc.py": "import yaml\nfrom app.db import session\n\n\ndef clamp(x, lo, hi):\n    if x < lo:\n        return lo\n    if x > hi:\n        return hi\n    return x\n",
+    }
+    p = new_project(client, "stub", project)
+    aid = client.post(f"/api/projects/{p['id']}/analyses", json={"aiReview": True, "generateTests": True}).json()["id"]
+    while worker.run_once():
+        pass
+    case = client.get(f"/api/analyses/{aid}/tests").json()["cases"][0]
+    assert case["status"] == "passed"
+    assert "가짜 모듈" in case["output"] and "yaml" in case["output"] and "app.db" in case["output"]
