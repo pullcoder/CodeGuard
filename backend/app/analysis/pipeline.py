@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..models import AiReview, AnalysisFile, AnalysisJob, AnalysisResult, FileBlob, TestCase, utcnow
+from ..services import suppressions
 from ..services.sources import CODE_LANGUAGES, file_language, is_env_secret_file
 from . import context, llm, semgrep, summary, testgen
 from .masking import MASK
@@ -94,6 +95,7 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
             results.append(
                 AnalysisResult(
                     id=uuid.uuid4(),
+                    triage="open",
                     job_id=job.id,
                     file_id=f.id,
                     rule_id=fd.rule_id,
@@ -108,6 +110,9 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
                 )
             )
         results.extend(env_file_findings(job, files))
+        # 이 프로젝트에서 이전에 오탐으로 표시한 이슈·숨긴 규칙은 바로 오탐 처리 (AI 리뷰도 건너뜀)
+        issue_keys, rule_keys = suppressions.load(db, job.project_id)
+        suppressions.apply(results, issue_keys, rule_keys)
 
         # 3) AI 분석 (설정된 경우)
         provider = llm.get_provider()
@@ -115,7 +120,9 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
             update("AI_ANALYSIS", model_name=provider.model_name)
             path_of = {f.id: f.path for f, _ in files.values()}
             ai_summary = summary.summarize(provider, {p: c for p, (_, c) in files.items()}, [(path_of[r.file_id], r.severity) for r in results])
-            results.extend(ai_step(provider, files, results, update))
+            extra = ai_step(provider, files, results, update)
+            suppressions.apply(extra, issue_keys, rule_keys)
+            results.extend(extra)
 
         else:
             ai_summary = None
@@ -200,7 +207,7 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
     by_id = {f.id: (f, c) for f, c in files.values()}
     rank = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
 
-    for r in sorted(results, key=lambda x: rank[x.severity])[: s.llm_max_reviews]:
+    for r in sorted((x for x in results if x.triage == "open"), key=lambda x: rank[x.severity])[: s.llm_max_reviews]:
         update("AI_ANALYSIS")  # 취소 확인
         f, content = by_id[r.file_id]
         try:
@@ -210,6 +217,9 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
             log.warning("AI 리뷰 실패 (%s): %s", r.rule_id, e)
             continue
         r.review = make_review(rv, provider.model_name)
+        if rv.false_positive_likely and rv.confidence in ("medium", "high"):
+            # AI 가 근거를 들어 오탐으로 판단하면 오탐으로 분류한다 (화면에서 'AI 판단'으로 표시, 사용자가 되돌릴 수 있음)
+            r.triage, r.triage_by = "false_positive", "ai"
 
     extra: list[AnalysisResult] = []
     seen = {r.fingerprint for r in results}
@@ -238,7 +248,7 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
             log.warning("AI 추가 탐지 실패 (%s): %s", f.path, e)
             continue
         lines = content.split("\n")
-        for x in found:
+        for x in clean_extra(found, lines):
             rule = "llm." + hashlib.sha256(x.title.encode()).hexdigest()[:8]
             fp = fingerprint(rule, f.path, lines[x.line_start - 1])
             if fp in seen:
@@ -246,6 +256,7 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
             seen.add(fp)
             res = AnalysisResult(
                 id=uuid.uuid4(),
+                triage="open",
                 job_id=f.job_id,
                 file_id=f.id,
                 rule_id=rule,
@@ -275,6 +286,7 @@ def env_file_findings(job: AnalysisJob, files: dict[str, tuple[AnalysisFile, str
         out.append(
             AnalysisResult(
                 id=uuid.uuid4(),
+                triage="open",
                 job_id=job.id,
                 file_id=f.id,
                 rule_id=ENV_RULE,
@@ -289,6 +301,42 @@ def env_file_findings(job: AnalysisJob, files: dict[str, tuple[AnalysisFile, str
                 fingerprint=fingerprint(ENV_RULE, path, ""),
             )
         )
+    return out
+
+
+CWE_KEYWORDS = {
+    "CWE-78": ("명령", "command", "shell", "exec", "셸", "프로세스"),
+    "CWE-89": ("sql", "쿼리", "query"),
+    "CWE-79": ("xss", "html", "스크립트", "script", "innerhtml"),
+    "CWE-95": ("eval", "코드 실행", "function("),
+    "CWE-502": ("역직렬화", "deserializ", "pickle", "objectinputstream", "yaml"),
+    "CWE-798": ("비밀", "키", "password", "secret", "token", "하드코딩"),
+}
+
+
+def clean_extra(found: list[llm.ExtraFinding], lines: list[str]) -> list[llm.ExtraFinding]:
+    """AI 추가 탐지 정리: 같은 파일의 같은 제목 중복 제거, 빈 줄 위치 보정, 근거 없는 CWE·심각도 낮추기."""
+    out: list[llm.ExtraFinding] = []
+    titles: set[str] = set()
+    for x in found:
+        key = "".join(x.title.lower().split())
+        if key in titles:
+            continue
+        titles.add(key)
+        # 빈 줄·주석 줄을 가리키면 가장 가까운 코드 줄로 옮긴다
+        if not lines[x.line_start - 1].strip():
+            near = [n for n in range(x.line_start - 2, x.line_start + 3) if 1 <= n <= len(lines) and lines[n - 1].strip()]
+            if not near:
+                continue
+            n = min(near, key=lambda k: abs(k - x.line_start))
+            x.line_start = x.line_end = n
+        text = f"{x.title} {x.message}".lower()
+        if x.cwe in CWE_KEYWORDS and not any(k in text for k in CWE_KEYWORDS[x.cwe]):
+            x.cwe = None  # 제목·설명과 맞지 않는 CWE
+        if not x.reviewed:
+            x.severity = "LOW" if x.severity in ("HIGH", "MEDIUM") else x.severity
+            x.cwe = None
+        out.append(x)
     return out
 
 

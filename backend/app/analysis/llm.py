@@ -112,6 +112,7 @@ class ExtraFinding:
     message: str
     cwe: str | None
     review: Review
+    reviewed: bool = True  # AI 가 원인·영향·조건을 실제로 작성했는지
 
 
 class Provider(Protocol):
@@ -189,12 +190,12 @@ SYSTEM = """너는 소스코드(Python, JavaScript/TypeScript, Java, HTML 등) �
 5. 반드시 지정된 JSON 하나만 출력한다."""
 
 REVIEW_SCHEMA = """{
-  "cause": "문제 원인 (1~2문장)",
+  "is_false_positive_likely": true 또는 false (먼저 판단),
+  "cause": "문제 원인 (1~2문장). 오탐이면 왜 문제가 아닌지",
   "impact": "악용되거나 오동작할 때의 영향",
   "condition": "문제가 실제로 발생하는 조건. 코드에서 확인 안 되면 그렇다고 명시",
   "recommendation": "개선 방법",
   "confidence": "low|medium|high",
-  "is_false_positive_likely": false,
   "patch": {"line_start": 0, "line_end": 0, "replacement": ["수정된 줄들 (들여쓰기 포함)"]} 또는 null
 }"""
 
@@ -311,6 +312,8 @@ def review_issue(
 교체 대상 원본 ({line_start}-{line_end}행):
 {fenced(chr(10).join(masked_lines[line_start - 1 : line_end]), nonce)}
 
+{FALSE_POSITIVE_GUIDE}
+
 출력 형식:
 {REVIEW_SCHEMA}
 {PATCH_RULES}"""
@@ -332,7 +335,16 @@ FIND_ALL = (
     "다음 파일에서 보안 취약점과 결함(인젝션, 역직렬화, 하드코딩된 비밀값, 약한 암호, 인가 누락, "
     "논리 오류, 0으로 나누기, None 처리 누락, 경계값, 자원 누수 등)을 모두 찾아라."
 )
-FIND_EXTRA = "다음 파일에서 정적 분석 규칙으로 잡기 어려운 결함(논리 오류, 0으로 나누기, None 처리 누락, 경계값, 예외 처리, 자원 누수 등)을 찾아라."
+FIND_EXTRA = (
+    "다음 파일에서 정적 분석 규칙으로 잡기 어려운 결함(논리 오류, 0으로 나누기, None/null 처리 누락, 경계값 비교 오류, "
+    "인가(권한) 검사 누락, 입력 검증 누락, 예외 처리, 자원 누수 등)을 찾아라. 같은 문제는 한 번만, 실제 문제가 있는 줄 번호로 보고한다."
+)
+FALSE_POSITIVE_GUIDE = """먼저 이 보고가 실제 문제인지 판단하라. 다음이면 오탐(is_false_positive_likely=true)이다:
+- 값이 코드 안의 상수·설정값·고정 문자열로만 만들어져 외부(요청·파일·사용자) 입력이 닿지 않는다
+- 보안 목적이 아닌 용도다 (예: 캐시 키·ETag·파일 지문용 해시)
+- 테스트·예제 코드이거나, 주석으로 의도를 밝힌 처리다
+오탐이면 cause 와 condition 에 그 근거(어떤 값이 상수인지 등)를 쓰고 patch 는 null 로 한다.
+근거가 부족해 판단할 수 없으면 false 로 두고 confidence 를 low 로 한다."""
 
 
 def find_extra(
@@ -374,5 +386,5 @@ def find_extra(
             review = to_review(f.review, original_lines, (f.line_start, f.line_end), language)
         else:  # 리뷰를 생략한 응답: 설명만으로 최소 리뷰를 만든다
             review = Review(f.message, "확인되지 않음", "확인되지 않음", "코드를 직접 확인하세요.", "low", None)
-        out.append(ExtraFinding(f.line_start, f.line_end, f.severity, f.title, f.message, cwe, review))
+        out.append(ExtraFinding(f.line_start, f.line_end, f.severity, f.title, f.message, cwe, review, f.review is not None))
     return out

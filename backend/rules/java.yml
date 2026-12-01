@@ -101,8 +101,10 @@ rules:
     severity: INFO
     message: 예외를 아무 처리 없이 삼킵니다.
     metadata: { cwe: CWE-390, cg_severity: LOW, title: 비어 있는 catch }
-    pattern: |
-      try { ... } catch ($T $E) {}
+    patterns:
+      - pattern: |
+          try { ... } catch ($T $E) {}
+      - pattern-not-regex: catch\s*\([\w.<> |]+\s+\w+\s*\)\s*\{\s*(//|/\*)
 
   - id: codeguard.java.tls.trust-all
     languages: [java]

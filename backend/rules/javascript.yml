@@ -169,12 +169,15 @@ rules:
     severity: INFO
     message: 예외를 아무 처리 없이 삼킵니다.
     metadata: { cwe: CWE-390, cg_severity: LOW, title: 비어 있는 catch }
-    pattern: |
-      try { ... } catch ($E) {}
+    patterns:
+      - pattern: |
+          try { ... } catch ($E) {}
+      # 주석으로 의도를 밝힌 빈 catch 는 제외 (예: catch (e) { /* noop */ })
+      - pattern-not-regex: catch\s*\(\s*\w+\s*\)\s*\{\s*(//|/\*)
 
   - id: codeguard.jsx.target-blank
     languages: [javascript, typescript]
     severity: INFO
-    message: target="_blank" 에 rel="noopener noreferrer" 가 없습니다.
-    metadata: { cwe: CWE-1022, cg_severity: LOW, title: target=_blank 의 rel 누락 }
-    pattern-regex: '<a\b(?=[^>]*target=\{?["'']_blank["'']\}?)(?![^>]*\brel=)[^>]*>'
+    message: 외부 사이트로 가는 target="_blank" 링크에 rel="noopener noreferrer" 가 없습니다. (최신 브라우저는 noopener 를 기본 적용하지만 구형 브라우저·Referer 노출 대비)
+    metadata: { cwe: CWE-1022, cg_severity: INFO, title: 외부 링크 target=_blank 의 rel 누락 }
+    pattern-regex: '<a\b(?=[^>]*href=\{?["'']https?://)(?=[^>]*target=\{?["'']_blank["'']\}?)(?![^>]*\brel=)[^>]*>'

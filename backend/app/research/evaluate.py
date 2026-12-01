@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..analysis import context, llm, semgrep
+from ..analysis.pipeline import dedupe_findings
 from ..config import get_settings
 from ..services.sources import CODE_LANGUAGES, file_language
 
@@ -108,7 +109,8 @@ def run_semgrep(files: dict[str, str]) -> list[Finding]:
             target = job_dir / "src" / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8")
-        return [Finding(f.path, f.line_start, f.line_end, f.rule_id, f.cwe, "semgrep") for f in semgrep.run(job_dir)]
+        # 서비스와 같이 같은 위치·같은 CWE 중복을 합친다
+        return [Finding(f.path, f.line_start, f.line_end, f.rule_id, f.cwe, "semgrep") for f in dedupe_findings(semgrep.run(job_dir))]
     finally:
         shutil.rmtree(job_dir, ignore_errors=True)
 
@@ -136,8 +138,8 @@ def run_combined(provider: llm.Provider, files: dict[str, str], static: list[Fin
             lang = file_language(f.path)
             ctx = context.caller_context(index, f.path, f.line_start) if lang in CODE_LANGUAGES else ""
             rv = llm.review_issue(provider, content, f.path, f.line_start, f.line_end, f.rule, "", f.rule, ctx, lang)
-            if rv.false_positive_likely:
-                continue  # LLM 이 오탐으로 판단한 정적 분석 결과는 제외
+            if rv.false_positive_likely and rv.confidence in ("medium", "high"):
+                continue  # LLM 이 근거를 들어 오탐으로 판단한 정적 분석 결과는 제외 (서비스와 같은 기준)
         except llm.LLMError:
             pass  # 리뷰 실패 시 정적 분석 결과를 그대로 둔다
         kept.append(f)

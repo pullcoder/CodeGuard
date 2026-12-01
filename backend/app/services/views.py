@@ -32,16 +32,19 @@ def zero_counts() -> dict[str, int]:
 
 
 def job_stats(db: Session, job_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
-    stats: dict[uuid.UUID, dict] = defaultdict(lambda: {"sev": zero_counts(), "src": {"semgrep": 0, "llm": 0}, "total": 0, "files": 0})
+    stats: dict[uuid.UUID, dict] = defaultdict(lambda: {"sev": zero_counts(), "src": {"semgrep": 0, "llm": 0}, "total": 0, "files": 0, "fp": 0})
     if not job_ids:
         return stats
     rows = db.execute(
-        select(AnalysisResult.job_id, AnalysisResult.severity, AnalysisResult.source, func.count())
+        select(AnalysisResult.job_id, AnalysisResult.severity, AnalysisResult.source, AnalysisResult.triage, func.count())
         .where(AnalysisResult.job_id.in_(job_ids))
-        .group_by(AnalysisResult.job_id, AnalysisResult.severity, AnalysisResult.source)
+        .group_by(AnalysisResult.job_id, AnalysisResult.severity, AnalysisResult.source, AnalysisResult.triage)
     )
-    for job_id, sev, src, n in rows:
+    for job_id, sev, src, triage, n in rows:
         st = stats[job_id]
+        if triage != "open":  # 요약 수치는 오탐을 뺀 열린 이슈만 센다
+            st["fp"] += n
+            continue
         st["sev"][sev] += n
         st["src"][src] += n
         st["total"] += n
@@ -72,6 +75,7 @@ def analysis_out(job: AnalysisJob, st: dict) -> AnalysisOut:
         duration_ms=duration,
         severity_counts=st["sev"] if done else zero_counts(),
         issue_count=st["total"] if done else 0,
+        false_positive_count=st["fp"] if done else 0,
         source_counts=st["src"] if done else {"semgrep": 0, "llm": 0},
         file_count=st["files"],
         languages=st.get("langs", []),
@@ -175,6 +179,7 @@ def issue_out(r: AnalysisResult) -> IssueOut:
         line_end=r.line_end,
         fingerprint=r.fingerprint,
         triage=r.triage,  # type: ignore[arg-type]
+        triage_by=r.triage_by,  # type: ignore[arg-type]
         ai_review=review,
     )
 

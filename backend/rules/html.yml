@@ -4,10 +4,10 @@ rules:
   - id: codeguard.html.target-blank
     languages: [generic]
     severity: INFO
-    message: target="_blank" 에 rel="noopener noreferrer" 가 없어 새 창이 원래 페이지를 조작할 수 있습니다.
-    metadata: { cwe: CWE-1022, cg_severity: LOW, title: target=_blank 의 rel 누락 }
+    message: 외부 사이트로 가는 target="_blank" 링크에 rel="noopener noreferrer" 가 없습니다. (최신 브라우저는 noopener 를 기본 적용하지만 구형 브라우저·Referer 노출 대비)
+    metadata: { cwe: CWE-1022, cg_severity: INFO, title: 외부 링크 target=_blank 의 rel 누락 }
     paths: { include: ["*.html", "*.htm"] }
-    pattern-regex: '(?i)<a\b(?=[^>]*target\s*=\s*["'']_blank["''])(?![^>]*\brel\s*=)[^>]*>'
+    pattern-regex: '(?i)<a\b(?=[^>]*\bhref\s*=\s*["'']https?://)(?=[^>]*target\s*=\s*["'']_blank["''])(?![^>]*\brel\s*=)[^>]*>'
 
   - id: codeguard.html.mixed-content
     languages: [generic]

@@ -3,8 +3,9 @@ from sqlalchemy import select
 
 from ..deps import CurrentUser, Db, own_issue, own_job, own_project, parse_id
 from ..errors import ApiError, not_found
-from ..models import AnalysisFile, AnalysisJob, AnalysisResult, FileBlob, TestCase, utcnow
-from ..schemas import RUNNING, AnalysisOptions, AnalysisOut, ComparisonOut, FileContentOut, IssueOut, SourceFileOut, TestsOut, TriageRequest
+from ..models import AnalysisFile, AnalysisJob, AnalysisResult, FileBlob, Suppression, TestCase, utcnow
+from ..schemas import RUNNING, AnalysisOptions, AnalysisOut, ComparisonOut, FileContentOut, IssueOut, SourceFileOut, SuppressionOut, TestsOut, TriageRequest
+from ..services import suppressions
 from ..services.jobs import create_job, create_reanalysis
 from ..services.views import analyses_out, file_out, issue_out, tests_out
 
@@ -102,10 +103,47 @@ def comparison(analysis_id: str, user: CurrentUser, db: Db) -> ComparisonOut | N
 
 @router.patch("/issues/{issue_id}")
 def update_triage(issue_id: str, body: TriageRequest, user: CurrentUser, db: Db) -> IssueOut:
+    """오탐 표시는 프로젝트에 기억되어 다음 분석부터 같은 이슈가 자동으로 오탐 처리된다."""
     r = own_issue(db, user, issue_id)
+    job = db.get(AnalysisJob, r.job_id)
+    assert job is not None
     r.triage = body.triage
+    if body.triage == "false_positive":
+        r.triage_by = "user"
+        suppressions.remember_issue(db, job.project_id, r)
+    else:
+        r.triage_by = None
+        suppressions.forget_issue(db, job.project_id, r)
     db.commit()
     return issue_out(r)
+
+
+@router.post("/issues/{issue_id}/suppress-rule")
+def suppress_rule(issue_id: str, user: CurrentUser, db: Db) -> list[IssueOut]:
+    """이 프로젝트에서 해당 규칙을 숨긴다. 이 분석의 같은 규칙 이슈도 함께 오탐 처리하고 바뀐 이슈들을 돌려준다."""
+    r = own_issue(db, user, issue_id)
+    job = db.get(AnalysisJob, r.job_id)
+    assert job is not None
+    suppressions.suppress_rule(db, job.project_id, r)
+    db.commit()
+    return [issue_out(x) for x in results(db, job) if x.rule_id == r.rule_id]
+
+
+@router.get("/projects/{project_id}/suppressions")
+def list_suppressions(project_id: str, user: CurrentUser, db: Db) -> list[SuppressionOut]:
+    p = own_project(db, user, project_id)
+    rows = db.scalars(select(Suppression).where(Suppression.project_id == p.id).order_by(Suppression.created_at.desc()))
+    return [SuppressionOut(id=str(s.id), kind=s.kind, rule_id=s.rule_id, path=s.path, title=s.title, created_at=s.created_at) for s in rows]  # type: ignore[arg-type]
+
+
+@router.delete("/projects/{project_id}/suppressions/{suppression_id}", status_code=204)
+def delete_suppression(project_id: str, suppression_id: str, user: CurrentUser, db: Db) -> None:
+    p = own_project(db, user, project_id)
+    s = db.scalar(select(Suppression).where(Suppression.id == parse_id(suppression_id, "오탐 기억"), Suppression.project_id == p.id))
+    if not s:
+        raise not_found("오탐 기억")
+    suppressions.remove(db, s)
+    db.commit()
 
 
 @router.post("/issues/{issue_id}/apply-suggestion", status_code=201)

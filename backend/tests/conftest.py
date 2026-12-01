@@ -39,7 +39,9 @@ from app.main import app  # noqa: E402
 
 command.upgrade(Config(os.path.join(os.path.dirname(__file__), "..", "alembic.ini")), "head")
 
-TABLES = "ai_reviews, analysis_results, analysis_files, analysis_jobs, source_files, file_blobs, projects, auth_events, sessions, users"
+TABLES = (
+    "suppressions, test_cases, ai_reviews, analysis_results, analysis_files, analysis_jobs, source_files, file_blobs, projects, auth_events, sessions, users"
+)
 PASSWORD = "Str0ng!pass"
 
 

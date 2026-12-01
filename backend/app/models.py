@@ -166,6 +166,8 @@ class AnalysisResult(Base):
     line_end: Mapped[int] = mapped_column(Integer)
     fingerprint: Mapped[str] = mapped_column(String(64))
     triage: Mapped[str] = mapped_column(String(20), default="open")
+    # 오탐 처리 주체: user(직접 표시) | memory(이전에 표시한 같은 이슈) | rule(프로젝트에서 숨긴 규칙) | ai(AI 판단)
+    triage_by: Mapped[str | None] = mapped_column(String(10))
 
     file: Mapped[AnalysisFile] = relationship(lazy="joined")
     review: Mapped["AiReview | None"] = relationship(lazy="joined", uselist=False, cascade="all, delete-orphan")
@@ -218,3 +220,22 @@ class TestCase(Base):
     created_at: Mapped[datetime] = ts()
 
     file: Mapped[AnalysisFile] = relationship(lazy="joined")
+
+
+class Suppression(Base):
+    """프로젝트별 오탐 기억. 다음 분석부터 자동으로 오탐 처리한다.
+
+    kind=issue: 같은 fingerprint(규칙·경로·코드 줄)의 이슈, kind=rule: 이 프로젝트에서 해당 규칙 전체
+    """
+
+    __tablename__ = "suppressions"
+    __table_args__ = (UniqueConstraint("project_id", "kind", "key"),)
+
+    id: Mapped[uuid.UUID] = uid()
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # issue | rule
+    key: Mapped[str] = mapped_column(String(200))  # fingerprint 또는 rule_id
+    rule_id: Mapped[str] = mapped_column(String(200))
+    path: Mapped[str | None] = mapped_column(String(1024))
+    title: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = ts()

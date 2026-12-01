@@ -138,6 +138,7 @@ class AnalysisOut(Model):
     duration_ms: int | None
     severity_counts: dict[str, int]
     issue_count: int
+    false_positive_count: int = 0
     source_counts: dict[str, int]
     file_count: int
     languages: list[LanguageStat] = []
@@ -182,11 +183,21 @@ class IssueOut(Model):
     line_end: int
     fingerprint: str
     triage: Literal["open", "false_positive"]
+    triage_by: Literal["user", "memory", "rule", "ai"] | None = None
     ai_review: AiReviewOut | None
 
 
 class TriageRequest(Model):
     triage: Literal["open", "false_positive"]
+
+
+class SuppressionOut(Model):
+    id: str
+    kind: Literal["issue", "rule"]
+    rule_id: str
+    path: str | None
+    title: str
+    created_at: datetime
 
 
 class ComparisonOut(Model):
