@@ -22,6 +22,11 @@
 - negative: 정적 규칙에는 걸리지만 실제로는 안전한 코드(고정 명령 `shell=True`, 파일 지문용 MD5, 상수 `eval` 등). 오탐 측정용
 - 소규모 통제 데이터라 통계적 일반화에는 한계가 있다. 본 실험 전에 데이터셋을 확장해야 한다
 
+### codeguard-mini-web (자체 제작, JavaScript·Java)
+
+`research/datasets/codeguard-mini-web/` — Express 스타일 JavaScript 와 Spring 스타일 Java. 라벨 19개(보안 13, 논리 6) + negative 6개.
+웹 요청 진입점(라우트·@RequestParam)에서 들어온 값이 다른 파일의 함수로 전달되는 경우를 포함해, 호출 관계 문맥의 효과를 볼 수 있게 했다.
+
 ### 확장 후보
 
 | 데이터셋 | 내용 | 비고 |
@@ -46,6 +51,7 @@
 
 ```bash
 docker compose run --rm -v ./research:/research worker python -m app.research.evaluate /research/datasets/codeguard-mini --out /research/results --repeat 3
+docker compose run --rm -v ./research:/research worker python -m app.research.evaluate /research/datasets/codeguard-mini-web --out /research/results --repeat 3
 ```
 
 ### 기준선 (Semgrep 단독, codeguard-mini)
@@ -55,6 +61,12 @@ docker compose run --rm -v ./research:/research worker python -m app.research.ev
 | A. Semgrep | 8 | 2 | 9 | 0.800 | 0.471 | 0.593 | 2 |
 
 정적 규칙은 논리 오류 7개를 하나도 찾지 못했고, 안전한 코드 2곳(고정 명령 `shell=True`, 파일 지문 MD5)을 오탐했다.
+
+| 데이터셋 | 방식 | TP | FP | FN | Precision | Recall | F1 | negative 오탐 |
+|---|---|---|---|---|---|---|---|---|
+| codeguard-mini-web | A. Semgrep | 12 | 1 | 7 | 0.923 | 0.632 | 0.750 | 1 |
+
+웹 데이터셋에서도 논리 오류(0으로 나누기, off-by-one, null 접근, 경계값)와 인가 누락, 문자열로 HTML 을 만드는 서버 측 XSS 는 정적 규칙으로 찾지 못했고, ETag 용 MD5 를 오탐했다.
 B·C는 실제 LLM으로 측정해 추가한다.
 
 ## 실험 2: AI 테스트 생성 성능

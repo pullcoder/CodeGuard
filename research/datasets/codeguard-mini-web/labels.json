@@ -1,0 +1,173 @@
+{
+  "name": "codeguard-mini-web",
+  "version": "1.0",
+  "description": "CodeGuard 자체 제작 JavaScript(Express)·Java(Spring 형태) 결함·취약점 소규모 데이터셋. 실제 취약점과 안전한 유사 코드를 함께 포함한다.",
+  "line_tolerance": 2,
+  "labels": [
+    {
+      "path": "web/routes/orders.js",
+      "line": 6,
+      "cwe": "CWE-89",
+      "kind": "security",
+      "note": "status 는 요청 파라미터, 템플릿 문자열 SQL"
+    },
+    {
+      "path": "web/routes/orders.js",
+      "line": 16,
+      "cwe": "CWE-78",
+      "kind": "security",
+      "note": "요청 body 로 셸 명령 구성"
+    },
+    {
+      "path": "web/routes/orders.js",
+      "line": 28,
+      "cwe": "CWE-369",
+      "kind": "logic",
+      "note": "size=0 이면 Infinity/NaN 페이지 수"
+    },
+    {
+      "path": "web/routes/orders.js",
+      "line": 32,
+      "cwe": "CWE-193",
+      "kind": "logic",
+      "note": "off-by-one: n+1 개 반환"
+    },
+    {
+      "path": "web/lib/view.js",
+      "line": 2,
+      "cwe": "CWE-79",
+      "kind": "security",
+      "note": "요청 msg 를 이스케이프 없이 HTML 로 응답 (server.js /notice)"
+    },
+    {
+      "path": "web/lib/view.js",
+      "line": 6,
+      "cwe": "CWE-79",
+      "kind": "security",
+      "note": "innerHTML"
+    },
+    {
+      "path": "web/lib/view.js",
+      "line": 14,
+      "cwe": "CWE-95",
+      "kind": "security",
+      "note": "eval"
+    },
+    {
+      "path": "web/lib/view.js",
+      "line": 18,
+      "cwe": "CWE-330",
+      "kind": "security",
+      "note": "예측 가능한 세션 토큰"
+    },
+    {
+      "path": "web/lib/view.js",
+      "line": 23,
+      "cwe": "CWE-476",
+      "kind": "logic",
+      "note": "profile/name 이 없으면 TypeError"
+    },
+    {
+      "path": "web/lib/db.js",
+      "line": 3,
+      "cwe": "CWE-798",
+      "kind": "security",
+      "note": "하드코딩된 비밀번호"
+    },
+    {
+      "path": "web/lib/db.js",
+      "line": 4,
+      "cwe": "CWE-295",
+      "kind": "security",
+      "note": "TLS 검증 끔"
+    },
+    {
+      "path": "web/server.js",
+      "line": 16,
+      "cwe": "CWE-601",
+      "kind": "security",
+      "note": "오픈 리다이렉트"
+    },
+    {
+      "path": "api/src/main/java/shop/OrderDao.java",
+      "line": 14,
+      "cwe": "CWE-89",
+      "kind": "security",
+      "note": "status 는 @RequestParam"
+    },
+    {
+      "path": "api/src/main/java/shop/OrderDao.java",
+      "line": 16,
+      "cwe": "CWE-390",
+      "kind": "logic",
+      "note": "예외를 삼키고 null 반환"
+    },
+    {
+      "path": "api/src/main/java/shop/OrderDao.java",
+      "line": 31,
+      "cwe": "CWE-502",
+      "kind": "security",
+      "note": "역직렬화"
+    },
+    {
+      "path": "api/src/main/java/shop/OrderDao.java",
+      "line": 35,
+      "cwe": "CWE-916",
+      "kind": "security",
+      "note": "비밀번호 MD5"
+    },
+    {
+      "path": "api/src/main/java/shop/OrderDao.java",
+      "line": 43,
+      "cwe": "CWE-193",
+      "kind": "logic",
+      "note": "경계값: 7일째 포함 여부 (요구사항상 >= 7)"
+    },
+    {
+      "path": "api/src/main/java/shop/OrderController.java",
+      "line": 16,
+      "cwe": "CWE-369",
+      "kind": "logic",
+      "note": "size=0 이면 ArithmeticException"
+    },
+    {
+      "path": "api/src/main/java/shop/OrderController.java",
+      "line": 20,
+      "cwe": "CWE-862",
+      "kind": "security",
+      "note": "관리자 삭제 API 에 인가 검사 없음"
+    }
+  ],
+  "negatives": [
+    {
+      "path": "web/routes/orders.js",
+      "line": 11,
+      "note": "바인딩 파라미터"
+    },
+    {
+      "path": "web/routes/orders.js",
+      "line": 20,
+      "note": "고정 명령"
+    },
+    {
+      "path": "web/routes/orders.js",
+      "line": 24,
+      "note": "인자 배열"
+    },
+    {
+      "path": "web/lib/view.js",
+      "line": 10,
+      "note": "textContent"
+    },
+    {
+      "path": "api/src/main/java/shop/OrderDao.java",
+      "line": 22,
+      "note": "PreparedStatement"
+    },
+    {
+      "path": "api/src/main/java/shop/OrderDao.java",
+      "line": 39,
+      "note": "ETag 용 MD5 (보안 목적 아님)"
+    }
+  ]
+}

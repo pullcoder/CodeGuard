@@ -24,6 +24,7 @@ from pathlib import Path
 
 from ..analysis import context, llm, semgrep
 from ..config import get_settings
+from ..services.sources import CODE_LANGUAGES, file_language
 
 
 @dataclass
@@ -116,10 +117,10 @@ def run_llm_only(provider: llm.Provider, files: dict[str, str]) -> list[Finding]
     index = context.build_index(files)
     out = []
     for path, content in files.items():
-        if not path.endswith(".py") or not content.strip():
+        if file_language(path) not in CODE_LANGUAGES or not content.strip():
             continue
         try:
-            found = llm.find_extra(provider, content, path, [], context.file_context(index, path), scope="all")
+            found = llm.find_extra(provider, content, path, [], context.file_context(index, path), scope="all", language=file_language(path))
         except llm.LLMError:
             continue
         out += [Finding(path, x.line_start, x.line_end, "llm", x.cwe, "llm") for x in found]
@@ -132,19 +133,20 @@ def run_combined(provider: llm.Provider, files: dict[str, str], static: list[Fin
     for f in static:
         content = files[f.path]
         try:
-            ctx = context.caller_context(index, f.path, f.line_start) if f.path.endswith(".py") else ""
-            rv = llm.review_issue(provider, content, f.path, f.line_start, f.line_end, f.rule, "", f.rule, ctx)
+            lang = file_language(f.path)
+            ctx = context.caller_context(index, f.path, f.line_start) if lang in CODE_LANGUAGES else ""
+            rv = llm.review_issue(provider, content, f.path, f.line_start, f.line_end, f.rule, "", f.rule, ctx, lang)
             if rv.false_positive_likely:
                 continue  # LLM 이 오탐으로 판단한 정적 분석 결과는 제외
         except llm.LLMError:
             pass  # 리뷰 실패 시 정적 분석 결과를 그대로 둔다
         kept.append(f)
     for path, content in files.items():
-        if not path.endswith(".py") or not content.strip():
+        if file_language(path) not in CODE_LANGUAGES or not content.strip():
             continue
         known = [(f.line_start, f.line_end) for f in static if f.path == path]
         try:
-            found = llm.find_extra(provider, content, path, known, context.file_context(index, path))
+            found = llm.find_extra(provider, content, path, known, context.file_context(index, path), language=file_language(path))
         except llm.LLMError:
             continue
         kept += [Finding(path, x.line_start, x.line_end, "llm", x.cwe, "llm") for x in found]

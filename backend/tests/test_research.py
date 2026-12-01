@@ -84,3 +84,41 @@ def test_testgen_eval_mutation_score(tmp_path):
     assert res["is_pos"].mutants == 2 and res["is_pos"].killed == 1 and res["is_pos"].mutation_score == 0.5
     md = tg.to_markdown("t", "fake", list(res.values()))
     assert "변이 점수 2/3" in md
+
+
+WEB = Path(__file__).resolve().parents[2] / "research" / "datasets" / "codeguard-mini-web"
+
+
+def test_web_dataset_semgrep_baseline():
+    meta, results = ev.evaluate(WEB, ["semgrep"], None)
+    r = results[0]
+    assert len(meta["labels"]) == 19 and r.tp == 12 and r.negatives_flagged == 1  # ETag 용 MD5 는 규칙의 오탐
+
+
+class WebOracle:
+    model_name = "oracle"
+
+    def __init__(self):
+        self.languages = set()
+
+    def complete_json(self, system, user):
+        m = re.search(r"\(언어: (\w+)\)", user)
+        if m:
+            self.languages.add(m.group(1))
+        if "모두 찾아라" in user or "결함" in user:
+            found = []
+            for pat in (r"return Math\.floor\(total / size\);", r"return total / size;"):
+                m = re.search(rf"^\s*(\d+) \|\s+{pat}", user, re.M)
+                if m:
+                    n = int(m.group(1))
+                    found.append({"line_start": n, "line_end": n, "severity": "MEDIUM", "title": "0으로 나누기", "message": "m", "cwe": "CWE-369"})
+            return {"findings": found}
+        return {"cause": "c", "impact": "i", "condition": "c", "recommendation": "r", "confidence": "low", "patch": None}
+
+
+def test_web_dataset_llm_modes_cover_js_and_java():
+    o = WebOracle()
+    _, results = ev.evaluate(WEB, ["semgrep", "combined"], o)
+    by = {r.mode: r for r in results}
+    assert by["combined"].tp == by["semgrep"].tp + 2
+    assert {"javascript", "java"} <= o.languages
