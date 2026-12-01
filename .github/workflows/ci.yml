@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: codeguard
+          POSTGRES_PASSWORD: devpass
+          POSTGRES_DB: codeguard
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U codeguard"
+          --health-interval 3s
+          --health-retries 20
+    env:
+      # 샌드박스 컨테이너(nobody)가 읽을 수 있도록 /tmp 아래를 작업 디렉터리로 쓴다
+      CG_WORK_DIR: /tmp/codeguard-work
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install
+        run: uv sync --frozen
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check app tests
+      - name: Sandbox images
+        run: |
+          docker pull semgrep/semgrep:1.97.0
+          docker build -t codeguard-testrunner:1 sandbox/testrunner
+      - name: Test
+        run: uv run pytest -q
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      POSTGRES_PASSWORD: ci-only-password
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose file
+        run: docker compose config -q
+      - name: Build all images
+        run: docker compose build

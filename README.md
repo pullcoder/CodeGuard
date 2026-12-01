@@ -79,6 +79,10 @@ cd backend && uv run python -m app.worker
 cd backend && uv run pytest
 ```
 
+## CI
+
+`.github/workflows/ci.yml`: push·PR 마다 백엔드(ruff, 실제 PostgreSQL·Docker 샌드박스로 pytest), 프론트엔드(lint, 테스트, 빌드), docker compose 이미지 빌드를 실행합니다.
+
 ## 프론트엔드 개발
 
 Node.js 20 이상 필요.
