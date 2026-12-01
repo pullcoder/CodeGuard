@@ -190,4 +190,12 @@ describe('분석 흐름', () => {
     expect(t.summary.generated).toBeGreaterThan(0)
     expect(t.cases.some((c) => c.status === 'failed')).toBe(true)
   })
+
+  it('분석 결과에 언어 통계와 AI 요약이 들어간다', async () => {
+    await signUp()
+    const [p] = await api.listProjects()
+    const [a] = await api.listAnalyses(p.id)
+    expect(a.languages?.[0]).toMatchObject({ language: 'python', analyzed: true })
+    expect(a.aiSummary?.riskAreas.length).toBeGreaterThan(0)
+  })
 })

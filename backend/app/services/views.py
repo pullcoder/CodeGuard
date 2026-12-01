@@ -10,6 +10,7 @@ from ..models import AnalysisFile, AnalysisJob, AnalysisResult, Project, SourceF
 from ..schemas import (
     SEVERITIES,
     AiReviewOut,
+    AiSummaryOut,
     AnalysisOptions,
     AnalysisOut,
     AnalysisSummary,
@@ -74,7 +75,7 @@ def analysis_out(job: AnalysisJob, st: dict) -> AnalysisOut:
         source_counts=st["src"] if done else {"semgrep": 0, "llm": 0},
         file_count=st["files"],
         languages=st.get("langs", []),
-        ai_summary=job.ai_summary if done else None,
+        ai_summary=AiSummaryOut.model_validate(job.ai_summary) if done and job.ai_summary else None,
         tool_versions=ToolVersions(semgrep=job.semgrep_version, ruleset=job.ruleset_version, model=job.model_name),
         error=job.error,
         test_coverage=job.test_coverage,

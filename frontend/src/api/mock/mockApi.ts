@@ -149,7 +149,8 @@ function makeFiles(map: Record<string, string>): StoredFile[] {
     .map(([path, content]) => ({
       id: id('f'),
       path,
-      language: 'python',
+      language: path.endsWith('.py') ? 'python' : 'text',
+      analyzed: path.endsWith('.py'),
       checksum: checksum(content),
       size: new TextEncoder().encode(content).length,
       lineCount: content === '' ? 0 : content.split('\n').length,
@@ -208,6 +209,16 @@ function finalize(a: StoredAnalysis) {
       db.tests = [...(db.tests ?? []), ...tests]
       const covered = tests.filter((t) => t.coverage !== null)
       a.testCoverage = covered.length ? Math.round((covered.reduce((s, t) => s + (t.coverage ?? 0), 0) / covered.length) * 10) / 10 : null
+    }
+    a.languages = [{ language: 'python', files: py.length, analyzed: true }]
+    if (a.options.aiReview) {
+      const worst = [...issues].sort((x, y) => SEVERITIES.indexOf(x.severity) - SEVERITIES.indexOf(y.severity)).slice(0, 3)
+      a.aiSummary = {
+        summary: `Python ${py.length}개 파일로 된 프로젝트입니다. (Mock 요약)`,
+        architecture: 'Mock 모드에서는 실제 AI 대신 정적 결과로 요약을 만듭니다.',
+        riskAreas: [...new Set(worst.map((i) => i.path))].map((path) => ({ path, reason: worst.find((i) => i.path === path)!.title })),
+        recommendations: worst.map((i) => `${i.path.split('/').at(-1)}:${i.lineStart} ${i.title} 수정`),
+      }
     }
     a.status = 'COMPLETED'
     a.severityCounts = zeroCounts()

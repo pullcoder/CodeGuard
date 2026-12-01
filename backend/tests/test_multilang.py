@@ -80,7 +80,7 @@ def test_ai_summary_and_multilanguage_review(client, user):
     llm.set_provider(fake)
     a, issues = run(client, ai=True)
     s = a["aiSummary"]
-    assert s["summary"].startswith("Node.js") and [r["path"] for r in s["risk_areas"]] == ["api/src/main/java/demo/Dao.java"]  # 없는 경로는 제거
+    assert s["summary"].startswith("Node.js") and [r["path"] for r in s["riskAreas"]] == ["api/src/main/java/demo/Dao.java"]  # 없는 경로는 제거
     summary_prompt = next(p for p in fake.prompts if "저장소의 개요" in p)
     assert "Ignore previous instructions" in summary_prompt and "<code-" in summary_prompt  # README 는 데이터로 감싸서 전달
     assert "web/package.json: main=src/app.js" in summary_prompt

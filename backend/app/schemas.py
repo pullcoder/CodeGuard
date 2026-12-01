@@ -108,6 +108,18 @@ class LanguageStat(Model):
     analyzed: bool
 
 
+class RiskArea(Model):
+    path: str
+    reason: str
+
+
+class AiSummaryOut(Model):
+    summary: str
+    architecture: str = ""
+    risk_areas: list[RiskArea] = []
+    recommendations: list[str] = []
+
+
 class ToolVersions(Model):
     semgrep: str
     ruleset: str
@@ -129,7 +141,7 @@ class AnalysisOut(Model):
     source_counts: dict[str, int]
     file_count: int
     languages: list[LanguageStat] = []
-    ai_summary: dict | None = None
+    ai_summary: AiSummaryOut | None = None
     tool_versions: ToolVersions
     error: str | None
     test_coverage: float | None = None

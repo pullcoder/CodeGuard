@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { SEVERITIES, api, isRunning, type Analysis, type AnalysisStatus, type Issue, type Severity, type SourceFile } from '../api'
 import { CodeViewer } from '../components/CodeViewer'
 import { IssueDetail } from '../components/IssueDetail'
+import { RepoOverview } from '../components/RepoOverview'
 import { TestsPanel } from '../components/TestsPanel'
 import { Button, Empty, ErrorState, Loading, SeverityBadge, StatusBadge } from '../components/ui'
 import { SEV_DOT, SEV_ROW, SEV_TEXT, cx } from '../lib/styles'
@@ -118,6 +119,7 @@ function Comparison({ analysis }: { analysis: Analysis }) {
 
 function FilesPane({ files, issues, fileId, onPick }: { files: SourceFile[]; issues: Issue[]; fileId: string | null; onPick: (id: string) => void }) {
   const tree = useMemo(() => buildTree(files), [files])
+  const unanalyzed = useMemo(() => new Set(files.filter((f) => f.analyzed === false).map((f) => f.id)), [files])
   const stats = useMemo(() => {
     const m = new Map<string, { count: number; worst: Severity }>()
     for (const i of issues) {
@@ -149,7 +151,12 @@ function FilesPane({ files, issues, fileId, onPick }: { files: SourceFile[]; iss
                 className={cx('flex min-h-7 w-full items-center gap-1.5 border-0 pr-3 text-left font-mono text-xs text-text', n.fileId === fileId ? 'bg-sel' : 'bg-transparent hover:bg-bg')}
                 style={{ paddingLeft: 12 + n.depth * 14 }}
               >
-                <span className="flex-1 truncate">{n.name}</span>
+                <span className={cx('flex-1 truncate', n.fileId && unanalyzed.has(n.fileId) && 'text-muted')}>{n.name}</span>
+                {n.fileId && unanalyzed.has(n.fileId) && !st && (
+                  <span className="text-[10px] text-muted" title="규칙·AI 분석 미지원 언어 (비밀값 검사만 적용)">
+                    미분석
+                  </span>
+                )}
                 {st && <span className={cx('px-1.5 text-[11px]', SEV_ROW[st.worst], SEV_TEXT[st.worst])}>{st.count}</span>}
               </button>
             )}
@@ -248,6 +255,16 @@ function Workspace({ analysis }: { analysis: Analysis }) {
         onFilter={(s) => {
           setSevFilter(s)
           if (s) setLeftTab('issues')
+        }}
+      />
+      <RepoOverview
+        analysis={analysis}
+        onOpenPath={(path) => {
+          const f = files.data.find((x) => x.path === path) ?? files.data.find((x) => x.path.startsWith(path.replace(/\/$/, '') + '/'))
+          if (f) {
+            setLeftTab('files')
+            pickFile(f.id)
+          }
         }}
       />
       <Comparison analysis={analysis} />

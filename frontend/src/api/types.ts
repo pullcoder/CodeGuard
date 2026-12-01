@@ -74,6 +74,8 @@ export interface SourceFile {
   id: string
   path: string
   language: string
+  /** 규칙·AI 분석 지원 언어인지 (아니면 수집·표시와 비밀값 검사만) */
+  analyzed?: boolean
   checksum: string
   size: number
   lineCount: number
@@ -106,6 +108,10 @@ export interface Analysis {
   fileCount: number
   toolVersions: { semgrep: string; ruleset: string; model: string | null }
   error: string | null
+  /** 언어별 파일 수와 분석 지원 여부 */
+  languages?: LanguageStat[]
+  /** AI 저장소 요약 */
+  aiSummary?: AiSummary | null
   /** 생성 테스트 실행 시 대상 파일 라인 커버리지(%) */
   testCoverage?: number | null
   /** 제안 적용 후 재분석인 경우 원래 분석 */
@@ -201,4 +207,17 @@ export interface TestSummary {
 export interface TestsResponse {
   summary: TestSummary
   cases: TestCase[]
+}
+
+export interface LanguageStat {
+  language: string
+  files: number
+  analyzed: boolean
+}
+
+export interface AiSummary {
+  summary: string
+  architecture: string
+  riskAreas: { path: string; reason: string }[]
+  recommendations: string[]
 }

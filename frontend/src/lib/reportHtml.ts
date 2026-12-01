@@ -24,6 +24,24 @@ function snippet(content: string | undefined, issue: Issue): string {
  * 독립 실행 가능한 HTML 보고서를 만든다. 모든 값은 이스케이프하며 스크립트를 포함하지 않는다.
  * (브라우저 인쇄 → PDF 저장에도 같은 문서를 사용한다.)
  */
+function overviewSection(a: Analysis): string {
+  const langs = a.languages ?? []
+  const s = a.aiSummary
+  const parts: string[] = []
+  if (langs.length) {
+    const ok = langs.filter((l) => l.analyzed).map((l) => `${escapeHtml(l.language)} ${l.files}`).join(' · ')
+    const no = langs.filter((l) => !l.analyzed).map((l) => `${escapeHtml(l.language)} ${l.files}`).join(' · ')
+    parts.push(`<p><b>분석 범위</b> ${ok || '—'}${no ? `<br><span class="muted">미분석(비밀값 검사만): ${no}</span>` : ''}</p>`)
+  }
+  if (s) {
+    parts.push(`<p>${escapeHtml(s.summary)}</p>${s.architecture ? `<p class="muted">${escapeHtml(s.architecture)}</p>` : ''}`)
+    if (s.riskAreas.length) parts.push(`<p><b>위험 영역</b></p><ul>${s.riskAreas.map((r) => `<li><code>${escapeHtml(r.path)}</code> — ${escapeHtml(r.reason)}</li>`).join('')}</ul>`)
+    if (s.recommendations.length) parts.push(`<p><b>우선 조치</b></p><ol>${s.recommendations.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ol>`)
+    parts.push('<p class="note">저장소 요약은 AI 가 생성했으며 검토가 필요합니다.</p>')
+  }
+  return parts.length ? `<h2>저장소 개요</h2>${parts.join('\n')}` : ''
+}
+
 function testsSection(tests: TestsResponse | null): string {
   if (!tests || tests.cases.length === 0) return ''
   const s = tests.summary
@@ -91,6 +109,7 @@ dl{display:grid;grid-template-columns:48px 1fr;gap:4px 10px;margin:8px 0 0}dt{co
 <span class="muted">AI 리뷰</span><span>${escapeHtml(analysis.toolVersions.model ?? '사용 안 함')}</span>
 ${analysis.parentAnalysisId ? '<span class="muted">유형</span><span>제안 수정 적용 후 재분석</span>' : ''}
 </div>
+${overviewSection(analysis)}
 <h2>요약</h2>
 <table><thead><tr><th>심각도</th><th>건수</th></tr></thead><tbody>${summaryRows}<tr><td><b>합계</b></td><td class="num"><b>${open.length}</b></td></tr></tbody></table>
 ${fp.length ? `<p class="muted">오탐으로 표시되어 제외된 항목: ${fp.length}건</p>` : ''}

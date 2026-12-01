@@ -76,7 +76,10 @@ function FileTable({ files }: { files: SourceFile[] }) {
           {files.map((f) => (
             <tr key={f.id}>
               <td className={td}>{f.path}</td>
-              <td className={cx(td, 'text-muted')}>{f.language}</td>
+              <td className={cx(td, 'text-muted')}>
+                {f.language}
+                {f.analyzed === false && <span title="규칙·AI 분석 미지원 언어 (비밀값 검사만 적용)"> · 미분석</span>}
+              </td>
               <td className={cx(td, 'text-right text-muted')}>{f.lineCount}</td>
               <td className={cx(td, 'text-right text-muted')}>{formatBytes(f.size)}</td>
               <td className={cx(td, 'text-muted')}>{f.checksum.slice(0, 12)}</td>
