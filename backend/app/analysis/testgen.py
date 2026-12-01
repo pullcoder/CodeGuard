@@ -1,7 +1,8 @@
 """AI 테스트 코드 생성과 격리 실행.
 
-1. 대상 함수 선택: 모듈 최상위 함수 중 이슈가 있는 함수 우선, 테스트·진입점(라우트) 제외
-2. LLM 으로 함수별 pytest 파일 생성 (민감정보 마스킹, 문법·형식 검증)
+1. 대상 선택: Python 모듈 최상위 함수와 최상위 클래스의 공개 메서드, JavaScript/TypeScript 의 export 된 함수.
+   이슈가 있는 것 우선, 테스트·진입점(라우트) 제외
+2. LLM 으로 함수별 테스트 파일 생성 (Python: pytest, JS/TS: Jest. 민감정보 마스킹, 형식 검증)
 3. 테스트 러너 샌드박스 컨테이너에서 실행 (네트워크 차단·읽기 전용·자원 제한).
    설치되지 않은 의존성은 러너가 가짜 모듈로 대체하고, 대체 목록을 결과에 남긴다.
 4. junit 결과와 coverage 를 함수별로 집계
@@ -12,6 +13,7 @@
 import ast
 import json
 import logging
+import re
 import secrets
 import shutil
 import subprocess
@@ -38,6 +40,57 @@ class Target:
     module: str
     func: context.Func
     source: str
+    cls: str | None = None  # 메서드면 클래스 이름
+    class_context: str = ""  # 클래스 선언부·__init__ (인스턴스 생성 방법을 알려주기 위해)
+    framework: str = "pytest"  # pytest | jest
+    import_line: str = ""  # Jest: 테스트에서 대상 함수를 가져오는 문장
+    exported: str = ""  # Jest: export 된 이름
+
+
+JS_EXTENSIONS = (".js", ".mjs", ".cjs", ".ts")
+
+
+def is_js_target_file(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1].lower()
+    return name.endswith(JS_EXTENSIONS) and not name.endswith((".d.ts", ".min.js")) and ".config." not in name
+
+
+def _js_exports(content: str) -> dict[str, tuple[str, str]]:
+    """로컬 이름 → (export 이름, 방식). 방식: esm | cjs | cjs-default"""
+    out: dict[str, tuple[str, str]] = {}
+    for m in re.finditer(r"^\s*export\s+(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)", content, re.M):
+        out[m.group(1)] = (m.group(1), "esm")
+    for m in re.finditer(r"^\s*export\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)", content, re.M):
+        out[m.group(1)] = (m.group(1), "esm")
+    for m in re.finditer(r"^\s*export\s*\{([^}]*)\}", content, re.M):
+        for part in m.group(1).split(","):
+            bits = part.strip().split(" as ")
+            if bits[0].strip():
+                local = bits[0].strip()
+                out[local] = (bits[-1].strip(), "esm")
+    for m in re.finditer(r"module\.exports\s*=\s*\{([^}]*)\}", content):
+        for part in m.group(1).split(","):
+            bits = [b.strip() for b in part.split(":")]
+            if len(bits) == 1 and re.fullmatch(r"[A-Za-z_$][\w$]*", bits[0]):
+                out[bits[0]] = (bits[0], "cjs")
+            elif len(bits) == 2 and re.fullmatch(r"[A-Za-z_$][\w$]*", bits[1]):
+                out[bits[1]] = (bits[0].strip("'\""), "cjs")
+    for m in re.finditer(r"(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)?", content):
+        local = m.group(2) if m.group(2) not in (None, "function", "async", "class", "new") else m.group(1)
+        out[local] = (m.group(1), "cjs")
+    m = re.search(r"module\.exports\s*=\s*([A-Za-z_$][\w$]*)\s*;?\s*$", content, re.M)
+    if m:
+        out[m.group(1)] = (m.group(1), "cjs-default")
+    return out
+
+
+def _js_import(path: str, exported: str, style: str) -> str:
+    spec = "@src/" + re.sub(r"\.(m|c)?[jt]s$", "", path)
+    if style == "esm":
+        return f"import {{ {exported} }} from '{spec}'"
+    if style == "cjs-default":
+        return f"const {exported} = require('{spec}')"
+    return f"const {{ {exported} }} = require('{spec}')"
 
 
 @dataclass
@@ -67,23 +120,98 @@ class TestCodeIn(BaseModel):
 
 def is_test_path(path: str) -> bool:
     parts = path.split("/")
-    return "tests" in parts[:-1] or "test" in parts[:-1] or parts[-1].startswith("test_") or parts[-1].endswith("_test.py") or parts[-1] == "conftest.py"
+    name = parts[-1]
+    return (
+        any(p in ("tests", "test", "__tests__", "spec") for p in parts[:-1])
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+        or name == "conftest.py"
+        or re.search(r"\.(test|spec)\.[cm]?[jt]sx?$", name) is not None
+    )
+
+
+METHOD_DECORATORS = {"staticmethod", "classmethod"}
+MAX_CLASS_CONTEXT = 3000
+
+
+@dataclass
+class _Members:
+    funcs: set[str]  # 모듈 최상위 함수 이름
+    classes: dict[str, ast.ClassDef]  # 모듈 최상위 클래스
+
+
+def _members(lines: list[str]) -> _Members:
+    try:
+        tree = ast.parse("\n".join(lines))
+    except SyntaxError:
+        return _Members(set(), {})
+    funcs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)}
+    classes = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef)}
+    return _Members(funcs, classes)
+
+
+def class_context(lines: list[str], node: ast.ClassDef) -> str:
+    """클래스 선언부(첫 메서드 전까지)와 __init__ 만 잘라 보여준다."""
+    methods = [n for n in node.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
+    head_end = (methods[0].lineno - 1 if methods else node.end_lineno) or node.lineno
+    if methods and methods[0].decorator_list:
+        head_end = methods[0].decorator_list[0].lineno - 1
+    parts = ["\n".join(lines[node.lineno - 1 : head_end]).rstrip()]
+    init = next((m for m in methods if m.name == "__init__"), None)
+    if init:
+        start = init.decorator_list[0].lineno if init.decorator_list else init.lineno
+        parts.append("\n".join(lines[start - 1 : init.end_lineno]))
+    text = "\n".join(p for p in parts if p)
+    return text[:MAX_CLASS_CONTEXT]
 
 
 def select_targets(index: context.ProjectIndex, issue_lines: dict[str, set[int]], limit: int) -> list[Target]:
     cands = []
+    members: dict[str, _Members] = {}
+    js_exports: dict[str, dict[str, tuple[str, str]]] = {}
     for f in index.funcs:
-        if not f.path.endswith(".py") or "." in f.qualname or f.name.startswith("__") or f.is_entrypoint or f.decorators or is_test_path(f.path):
-            continue  # 메서드·매직 메서드·라우트·데코레이터 함수·테스트는 제외 (단독 호출이 어려움)
+        if f.name.startswith("_") or f.is_entrypoint or is_test_path(f.path):
+            continue  # 비공개·매직 메서드·라우트·테스트는 제외
         lines = index.files[f.path]
+        if is_js_target_file(f.path):
+            if f.path not in js_exports:
+                js_exports[f.path] = _js_exports("\n".join(lines))
+            exp = js_exports[f.path].get(f.name)
+            if exp is None or "." in f.qualname or f.decorators:
+                continue  # export 되지 않은 함수는 테스트에서 가져올 수 없다
+            source = "\n".join(lines[f.start - 1 : f.end])
+            if len(source) > 6000:
+                continue
+            hits = sum(1 for n in issue_lines.get(f.path, ()) if f.start <= n <= f.end)
+            t = Target(f.path, "@src/" + f.path, f, source, framework="jest", import_line=_js_import(f.path, exp[0], exp[1]), exported=exp[0])
+            cands.append((hits, False, f.end - f.start, t))
+            continue
+        if not f.path.endswith(".py"):
+            continue
+        if f.path not in members:
+            members[f.path] = _members(lines)
+        m = members[f.path]
+        parts = f.qualname.split(".")
+        if len(parts) == 1:
+            if f.decorators or f.name not in m.funcs:
+                continue  # 데코레이터 함수·중첩 함수는 단독 호출이 어려움
+            cls, ctx = None, ""
+        elif len(parts) == 2 and parts[0] in m.classes:
+            node = m.classes[parts[0]]
+            own = next((n for n in node.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and n.name == f.name and n.lineno <= f.start), None)
+            if own is None or any(d.split("(")[0].rsplit(".", 1)[-1] not in METHOD_DECORATORS for d in f.decorators):
+                continue  # property·라우트 등 다른 데코레이터가 붙은 메서드는 제외
+            cls, ctx = parts[0], class_context(lines, node)
+        else:
+            continue  # 중첩 클래스
         source = "\n".join(lines[f.start - 1 : f.end])
         if len(source) > 6000:
             continue
         hits = sum(1 for n in issue_lines.get(f.path, ()) if f.start <= n <= f.end)
-        cands.append((hits, f.end - f.start, Target(f.path, context.module_name(f.path), f, source)))
-    # 이슈가 있는 함수 → 본문이 긴 함수 순
-    cands.sort(key=lambda c: (-c[0], -c[1], c[2].path, c[2].func.start))
-    return [c[2] for c in cands[:limit]]
+        cands.append((hits, cls is not None, f.end - f.start, Target(f.path, context.module_name(f.path), f, source, cls, ctx)))
+    # 이슈가 있는 것 → 함수 → 본문이 긴 것 순
+    cands.sort(key=lambda c: (-c[0], c[1], -c[2], c[3].path, c[3].func.start))
+    return [c[3] for c in cands[:limit]]
 
 
 PROMPT = """다음 Python 함수에 대한 pytest 테스트 파일을 작성하라.
@@ -101,18 +229,64 @@ PROMPT = """다음 Python 함수에 대한 pytest 테스트 파일을 작성하�
 
 JSON 하나만 출력: {{"code": "테스트 파일 전체 코드", "rationale": "어떤 경우를 왜 테스트했는지 1~3문장"}}"""
 
+METHOD_PROMPT = """다음 Python 클래스 메서드에 대한 pytest 테스트 파일을 작성하라.
+
+모듈: {module}
+클래스: {cls}
+메서드: {name} ({path}:{start}-{end}행)
+
+클래스 선언부와 생성자:
+{class_fenced}
+
+메서드:
+{fenced}
+
+규칙:
+- `from {module} import {cls}` 로 가져온다. 파일 하나로 완결되어야 한다.
+- 인스턴스는 생성자에 맞는 간단한 값으로 만든다. 생성자가 외부 자원(DB·네트워크·파일)을 받으면 unittest.mock.MagicMock 을 넘긴다.
+  staticmethod·classmethod 는 클래스에서 바로 호출한다.
+- 정상 입력, 경계값, 예외 상황을 각각 포함한다. 테스트는 최대 8개.
+- 표준 라이브러리와 pytest 만 사용한다. 외부 패키지·DB·네트워크·파일 쓰기가 필요하면 unittest.mock 또는 monkeypatch 로 대체한다.
+- 메서드에 버그가 있으면, 버그를 그대로 통과시키지 말고 기대해야 할 올바른 동작을 테스트한다.
+- ***MASKED*** 값은 사용하지 않는다.
+
+JSON 하나만 출력: {{"code": "테스트 파일 전체 코드", "rationale": "어떤 경우를 왜 테스트했는지 1~3문장"}}"""
+
+
+JEST_PROMPT = """다음 {language} 함수에 대한 Jest 테스트 파일을 작성하라.
+
+파일: {path} ({start}-{end}행)
+함수: {name}
+{fenced}
+
+규칙:
+- 대상은 정확히 이 문장으로 가져온다: {import_line}
+- 파일 하나로 완결되어야 한다. test() 또는 it() 와 expect() 를 사용한다. 테스트는 최대 8개.
+- 정상 입력, 경계값, 예외 상황을 각각 포함한다.
+- 외부 패키지·DB·네트워크·파일 쓰기·타이머가 필요하면 jest.fn(), jest.mock() 으로 대체한다. 브라우저 DOM 은 없다(node 환경).
+- 함수에 버그가 있으면, 버그를 그대로 통과시키지 말고 기대해야 할 올바른 동작을 테스트한다.
+- ***MASKED*** 값은 사용하지 않는다.
+
+JSON 하나만 출력: {{"code": "테스트 파일 전체 코드", "rationale": "어떤 경우를 왜 테스트했는지 1~3문장"}}"""
+
 
 def validate_test_code(code: str, target: Target) -> str | None:
     """문제 있으면 사유를, 정상이면 None."""
     if MASK in code:
         return "마스킹 값 포함"
+    if target.framework == "jest":
+        if not re.search(r"\b(test|it)\s*\(", code) or "expect(" not in code:
+            return "테스트 함수 없음"
+        if target.exported not in code or "@src/" not in code:
+            return "대상 함수를 사용하지 않음"
+        return None
     try:
         tree = ast.parse(code)
     except SyntaxError:
         return "문법 오류"
     if not any(isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and n.name.startswith("test") for n in ast.walk(tree)):
         return "테스트 함수 없음"
-    if target.func.name not in code:
+    if target.func.name not in code or (target.cls and target.cls not in code):
         return "대상 함수를 사용하지 않음"
     return None
 
@@ -120,14 +294,21 @@ def validate_test_code(code: str, target: Target) -> str | None:
 def generate(provider: llm.Provider, target: Target, index_no: int) -> Generated | None:
     nonce = secrets.token_hex(6)
     masked = mask(target.source)
-    user = PROMPT.format(
-        module=target.module,
-        name=target.func.name,
-        path=target.path,
-        start=target.func.start,
-        end=target.func.end,
-        fenced=llm.fenced(masked, nonce),
-    )
+    fields = {
+        "module": target.module,
+        "name": target.func.name,
+        "path": target.path,
+        "start": target.func.start,
+        "end": target.func.end,
+        "fenced": llm.fenced(masked, nonce),
+    }
+    if target.framework == "jest":
+        lang = "TypeScript" if target.path.endswith(".ts") else "JavaScript"
+        user = JEST_PROMPT.format(language=lang, import_line=target.import_line, **fields)
+    elif target.cls:
+        user = METHOD_PROMPT.format(cls=target.cls, class_fenced=llm.fenced(mask(target.class_context), nonce), **fields)
+    else:
+        user = PROMPT.format(**fields)
     system = llm.SYSTEM.replace("NONCE", nonce)
     for _ in range(2):  # 형식·문법 오류면 한 번 더
         try:
@@ -138,7 +319,8 @@ def generate(provider: llm.Provider, target: Target, index_no: int) -> Generated
         code = data.code.replace("\r\n", "\n").strip() + "\n"
         reason = validate_test_code(code, target)
         if reason is None:
-            return Generated(target, code, data.rationale.strip(), f"test_cg_{index_no}.py")
+            ext = ".py" if target.framework == "pytest" else ".test.ts" if target.path.endswith(".ts") else ".test.js"
+            return Generated(target, code, data.rationale.strip(), f"test_cg_{index_no}{ext}")
         log.warning("테스트 코드 거부 (%s): %s", target.func.qualname, reason)
     return None
 
@@ -195,7 +377,8 @@ def outcomes(result: dict | None, generated: list[Generated]) -> tuple[dict[str,
 
     out: dict[str, Outcome] = {}
     for g in generated:
-        cases = [c for c in result.get("cases", []) if c["file"].removesuffix(".py").endswith(g.file_name.removesuffix(".py"))]
+        stem = g.file_name.split(".", 1)[0]
+        cases = [c for c in result.get("cases", []) if c["file"].removesuffix(".py").split(".")[-1] == stem]
         o = Outcome("not_run")
         o.total = len(cases)
         o.passed = sum(c["outcome"] == "passed" for c in cases)
@@ -211,7 +394,7 @@ def outcomes(result: dict | None, generated: list[Generated]) -> tuple[dict[str,
 
     stubs = result.get("stubs") or []
     if stubs:
-        note = f"설치되지 않은 의존성은 가짜 모듈(MagicMock)로 대체해 실행했습니다: {', '.join(stubs[:20])}"
+        note = f"설치되지 않은 의존성은 가짜 모듈(Python: MagicMock, JS: jest.fn)로 대체해 실행했습니다: {', '.join(stubs[:20])}"
         for o in out.values():
             o.output = (note + ("\n\n" + o.output if o.output else ""))[-4000:]
 

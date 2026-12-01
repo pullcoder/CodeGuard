@@ -110,9 +110,11 @@ def test_java_methods_annotations_and_callers():
     assert idx.importers_of("src/main/java/demo/UserDao.java") == ["src/main/java/demo/UserController.java"]
 
 
-def test_python_index_unchanged_and_testgen_python_only():
+def test_python_index_unchanged_and_testgen_frameworks():
     from app.analysis import testgen
 
     files = {**JS, "app/calc.py": "def add(a, b):\n    return a + b\n"}
     idx = context.build_index(files)
-    assert [t.func.name for t in testgen.select_targets(idx, {}, 10)] == ["add"]
+    targets = testgen.select_targets(idx, {}, 50)
+    assert [t.func.name for t in targets if t.framework == "pytest"] == ["add"]
+    assert all(t.framework == "jest" and t.path.endswith((".js", ".ts")) for t in targets if t.framework != "pytest")  # Java 는 대상 아님

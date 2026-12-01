@@ -191,6 +191,7 @@ def test_step(
                 job_id=job.id,
                 file_id=files[g.target.path][0].id,
                 function=g.target.func.qualname,
+                framework=g.target.framework,
                 line_start=g.target.func.start,
                 line_end=g.target.func.end,
                 code=g.code,

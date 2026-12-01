@@ -43,7 +43,7 @@ sequenceDiagram
   W->>W: PREPROCESSING: 스냅샷을 작업 디렉터리에 기록
   W->>S: STATIC_ANALYSIS: Semgrep (네트워크 차단)
   W->>L: AI_ANALYSIS: 이슈별 리뷰(호출부 문맥 포함), 추가 탐지 (마스킹 후)
-  W->>L: TEST_GENERATION: 함수별 pytest 생성
+  W->>L: TEST_GENERATION: 함수별 pytest·Jest 생성
   W->>S: TEST_EXECUTION: 테스트 러너 (junit, coverage)
   W->>DB: 결과 저장, COMPLETED (취소 여부 재확인 후)
   W->>W: 작업 디렉터리 삭제

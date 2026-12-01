@@ -1,6 +1,7 @@
 """샌드박스 안에서 생성된 테스트를 실행하고 결과를 JSON 한 줄로 출력한다.
 
 입력: /job/src (프로젝트 스냅샷, 읽기 전용), /job/tests (생성된 테스트, 읽기 전용)
+     Python 은 test_*.py (pytest), JavaScript/TypeScript 는 *.test.js|ts (Jest)
 출력: 표준 출력의 '@@CG_RESULT@@' 뒤 JSON
 """
 
@@ -69,8 +70,69 @@ def pytest_sessionfinish(session, exitstatus):
 """
 
 
+JS_RUNNER = "/opt/codeguard/js"
+
+
+def run_jest(env: dict) -> tuple[list, dict, list, str]:
+    """Jest 실행. (cases, coverage, stubs, log)"""
+    out = f"{TMP}/jest.json"
+    cmd = [
+        "node", f"{JS_RUNNER}/node_modules/jest/bin/jest.js", "--config", f"{JS_RUNNER}/jest.config.js",
+        "--ci", "--runInBand", "--coverage", "--json", f"--outputFile={out}", "--passWithNoTests",
+    ]  # fmt: skip
+    try:
+        proc = subprocess.run(cmd, cwd=TMP, env=env, capture_output=True, text=True, timeout=int(os.environ.get("CG_TIMEOUT", "150")))
+        log = proc.stdout + proc.stderr
+    except subprocess.TimeoutExpired:
+        return [], {}, [], "jest timeout"
+    cases = []
+    try:
+        with open(out) as fh:
+            report = json.load(fh)
+    except (OSError, ValueError):
+        report = {}
+    for suite in report.get("testResults", []):
+        stem = os.path.basename(suite.get("name", "")).split(".")[0]
+        results = suite.get("assertionResults") or []
+        for a in results:
+            status = a.get("status")
+            cases.append({
+                "file": stem,
+                "name": a.get("fullName") or a.get("title", ""),
+                "outcome": "passed" if status == "passed" else "failed" if status == "failed" else "skipped",
+                "time": (a.get("duration") or 0) / 1000,
+                "message": "\n".join(a.get("failureMessages") or [])[-1500:],
+            })  # fmt: skip
+        if not results and suite.get("status") == "failed":  # 문법 오류·import 실패로 파일 전체가 실행되지 않음
+            cases.append({"file": stem, "name": "(suite)", "outcome": "error", "time": 0, "message": (suite.get("message") or "")[-1500:]})
+    coverage = {}
+    try:
+        with open(f"{TMP}/js-coverage/coverage-final.json") as fh:
+            for path, data in json.load(fh).items():
+                hit: dict[int, bool] = {}
+                for sid, loc in (data.get("statementMap") or {}).items():
+                    line = loc["start"]["line"]
+                    hit[line] = hit.get(line, False) or bool((data.get("s") or {}).get(sid))
+                coverage[os.path.relpath(path, SRC)] = {
+                    "executed": sorted(n for n, h in hit.items() if h),
+                    "missing": sorted(n for n, h in hit.items() if not h),
+                }
+    except (OSError, ValueError, KeyError):
+        pass
+    stubs = []
+    try:
+        with open(f"{TMP}/js-stubs.txt") as fh:
+            stubs = sorted({x.strip() for x in fh if x.strip()})
+    except OSError:
+        pass
+    return cases, coverage, stubs, log
+
+
 def main() -> None:
     os.makedirs(TMP, exist_ok=True)
+    names = os.listdir(TESTS)
+    has_py = any(n.endswith(".py") for n in names)
+    has_js = any(".test." in n for n in names)
     with open(f"{TMP}/cg_stub.py", "w") as fh:
         fh.write(STUB_PLUGIN)
     paths = [SRC] + ([f"{SRC}/src"] if os.path.isdir(f"{SRC}/src") else []) + [TMP]
@@ -87,8 +149,11 @@ def main() -> None:
         "-m", "pytest", TESTS, "-q", "-p", "no:cacheprovider", "-p", "cg_stub", "--timeout=10", "--continue-on-collection-errors",
         f"--junitxml={junit}", "-o", "junit_family=xunit1", f"--rootdir={TESTS}",
     ]  # fmt: skip
-    proc = subprocess.run(cmd, cwd=TMP, env=env, capture_output=True, text=True, timeout=int(os.environ.get("CG_TIMEOUT", "150")))
-    subprocess.run([sys.executable, "-m", "coverage", "json", "-q", "-o", f"{TMP}/cov.json"], cwd=TMP, env=env, capture_output=True)
+    exit_code, log = 0, ""
+    if has_py:
+        proc = subprocess.run(cmd, cwd=TMP, env=env, capture_output=True, text=True, timeout=int(os.environ.get("CG_TIMEOUT", "150")))
+        subprocess.run([sys.executable, "-m", "coverage", "json", "-q", "-o", f"{TMP}/cov.json"], cwd=TMP, env=env, capture_output=True)
+        exit_code, log = proc.returncode, proc.stdout + proc.stderr
 
     cases = []
     if os.path.exists(junit):
@@ -123,7 +188,13 @@ def main() -> None:
             stubs = json.load(fh)
     except (OSError, ValueError):
         pass
-    print(MARK + json.dumps({"exit": proc.returncode, "cases": cases, "coverage": coverage, "stubs": stubs, "log": (proc.stdout + proc.stderr)[-6000:]}))
+    if has_js:
+        js_cases, js_cov, js_stubs, js_log = run_jest(env)
+        cases += js_cases
+        coverage.update(js_cov)
+        stubs = sorted(set(stubs) | set(js_stubs))
+        log += js_log
+    print(MARK + json.dumps({"exit": exit_code, "cases": cases, "coverage": coverage, "stubs": stubs, "log": log[-6000:]}))
 
 
 if __name__ == "__main__":

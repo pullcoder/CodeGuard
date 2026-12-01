@@ -113,7 +113,9 @@ def evaluate(root: Path, provider: llm.Provider, max_functions: int, max_mutants
     files, _ = load_dataset(root)
     index = context.build_index(files)
     results = []
-    for n, target in enumerate(testgen.select_targets(index, {}, max_functions), start=1):
+    # 변이 연산자가 Python 문법 기준이라 실험 2 는 pytest 대상만 측정한다
+    targets = [t for t in testgen.select_targets(index, {}, 10_000) if t.framework == "pytest"][:max_functions]
+    for n, target in enumerate(targets, start=1):
         g = testgen.generate(provider, target, n)
         fr = FunctionResult(target.func.qualname, target.path, g is not None)
         results.append(fr)

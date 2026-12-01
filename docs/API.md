@@ -85,7 +85,7 @@
 - 서버에 LLM이 설정되지 않았으면 `aiReview`는 무시되고 `AI_ANALYSIS` 단계를 건너뛴다 (`toolVersions.model = null`).
 - 분석 완료 전에는 `issues`가 빈 배열이다.
 - 상태: `PENDING → PREPROCESSING → STATIC_ANALYSIS → AI_ANALYSIS(aiReview) → TEST_GENERATION → TEST_EXECUTION(generateTests) → COMPLETED | FAILED | CANCELLED`
-- `generateTests`: LLM 이 함수별 pytest 를 만들고 테스트 러너 샌드박스(네트워크 차단)에서 실행. `Analysis.testCoverage`는 대상 파일 라인 커버리지(%)
+- `generateTests`: LLM 이 함수별 테스트(Python 최상위 함수·공개 메서드는 pytest, JS/TS 의 export 함수는 Jest)를 만들고 테스트 러너 샌드박스(네트워크 차단)에서 실행. `Analysis.testCoverage`는 대상 파일 라인 커버리지(%)
 - 프론트는 진행 중일 때 `GET /analyses/{id}`를 1초 간격으로 폴링한다.
 - `CG_CVE_LOOKUP=true`면 정적 분석 단계에서 `requirements*.txt`·`pyproject.toml`·`package.json`·`pom.xml`·`build.gradle(.kts)`의 버전을 osv.dev 에 조회해 `source: 'osv'` 이슈를 만든다 (패키지당 1건, AI 리뷰 없음). `Analysis.depScan = { status: 'ok'|'failed', packages, vulnerable }`, 꺼져 있으면 `null`. 조회 실패해도 분석은 완료된다
 - `comparison`은 제안 적용 재분석(`parentAnalysisId` 있음)이 완료된 경우에만 값이 있다. 이슈 비교는 `fingerprint` 기준.
@@ -149,7 +149,7 @@ interface Issue {
 
 interface TestCase {
   id: string; analysisId: string; fileId: string; path: string
-  function: string; lineStart: number; lineEnd: number; framework: 'pytest'
+  function: string; lineStart: number; lineEnd: number; framework: 'pytest' | 'jest'
   code: string; rationale: string; modelName: string
   status: 'passed' | 'failed' | 'error' | 'not_run'
   testsTotal: number; testsPassed: number; testsFailed: number; testsError: number

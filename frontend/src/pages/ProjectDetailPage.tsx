@@ -254,7 +254,6 @@ export function ProjectDetailPage() {
           <h1 className="m-0 text-[22px] font-semibold tracking-tight">{p.name}</h1>
           {p.description && <p className="m-0 text-muted">{p.description}</p>}
           <div className="flex flex-wrap gap-x-4 font-mono text-xs text-muted">
-            <span>python</span>
             <span>
               {p.fileCount} files · {formatCount(p.lineCount)} loc
             </span>
@@ -276,7 +275,7 @@ export function ProjectDetailPage() {
             <input type="checkbox" checked={aiReview && aiAvailable} disabled={!aiAvailable} onChange={(e) => setAiReview(e.target.checked)} />
             {aiAvailable ? 'AI 리뷰 포함' : 'AI 리뷰 (LLM 미설정)'}
           </label>
-          <label className="flex items-center gap-1.5 text-muted" title="함수별 pytest 를 AI 가 만들고 격리 환경에서 실행합니다. 시간이 더 걸립니다.">
+          <label className="flex items-center gap-1.5 text-muted" title="함수별 테스트(Python: pytest, JS/TS: Jest)를 AI 가 만들고 격리 환경에서 실행합니다. 시간이 더 걸립니다.">
             <input type="checkbox" checked={genTests && aiReview && aiAvailable} disabled={!aiAvailable || !aiReview} onChange={(e) => setGenTests(e.target.checked)} />
             테스트 생성
           </label>

@@ -115,7 +115,7 @@ VITE_API_PROXY=http://localhost:8000
 - 프로젝트: ZIP 업로드, 공개 GitHub URL(브랜치 지정 `…/tree/브랜치`). 모든 텍스트 파일 수집(바이너리·잠금·빌드 산출물 제외)
 - 분석 언어: Python, JavaScript/TypeScript(JSX/TSX), Java, HTML, 설정·의존성 파일(requirements, package.json, pom.xml, Gradle, toml, yaml, ini, Dockerfile, .env). 그 밖의 언어는 비밀값 검사만 하고 "미분석"으로 표시
 - 분석: 격리 컨테이너의 Semgrep(규칙 약 50개) → AI 저장소 요약(구조·위험 영역·우선 조치) → AI 리뷰(호출부 문맥, 원인·영향·조건·개선·수정안, 오탐 판단) → AI 추가 탐지
-- AI 테스트 생성: 함수별 pytest 생성 → 격리 실행 → 통과/실패, 함수·파일 커버리지
+- AI 테스트 생성: 함수별 pytest(Python 함수·메서드)·Jest(JS/TS export 함수) 생성 → 격리 실행 → 통과/실패, 함수·파일 커버리지
 - 결과 화면: 심각도 요약, 파일 트리/이슈 목록, 코드 뷰어, 제안 diff, 오탐 표시, 제안 적용 후 재분석과 전후 비교, 테스트 탭
 - 보고서: HTML 다운로드, 인쇄로 PDF 저장
 - 연구 실험: `python -m app.research.evaluate`(실험 1), `python -m app.research.testgen_eval`(실험 2) — `docs/RESEARCH.md`
