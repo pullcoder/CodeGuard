@@ -87,6 +87,7 @@ function Summary({ analysis, filter, onFilter }: { analysis: Analysis; filter: S
         <span className="text-xs text-muted">분석 파일 · 탐지 출처</span>
         <span className="pt-1.5 font-mono text-[13px]">
           {analysis.fileCount} files · semgrep {analysis.sourceCounts.semgrep} · llm {analysis.sourceCounts.llm}
+          {analysis.falsePositiveCount ? <span className="text-muted"> · 오탐 제외 {analysis.falsePositiveCount}</span> : null}
         </span>
       </div>
     </section>
@@ -167,34 +168,63 @@ function FilesPane({ files, issues, fileId, onPick }: { files: SourceFile[]; iss
   )
 }
 
-function IssuesPane({ issues, selectedId, onPick }: { issues: Issue[]; selectedId: string | null; onPick: (i: Issue) => void }) {
-  if (issues.length === 0) return <Empty title="조건에 맞는 이슈가 없습니다" />
+function IssueRow({ i, selectedId, onPick }: { i: Issue; selectedId: string | null; onPick: (i: Issue) => void }) {
   return (
-    <ul className="m-0 list-none py-1 pl-0">
-      {issues.map((i) => (
-        <li key={i.id}>
-          <button
-            type="button"
-            aria-current={i.id === selectedId ? 'true' : undefined}
-            onClick={() => onPick(i)}
-            className={cx(
-              'flex w-full flex-col gap-1 border-0 border-b border-line px-3 py-2 text-left',
-              i.id === selectedId ? 'bg-sel' : 'bg-transparent hover:bg-bg',
-              i.triage === 'false_positive' && 'opacity-55',
-            )}
-          >
-            <span className="flex items-center gap-1.5">
-              <SeverityBadge severity={i.severity} />
-              {i.source === 'llm' && <span className="font-mono text-[11px] text-muted">llm</span>}
-              <span className="ml-auto truncate font-mono text-[11px] text-muted">
-                {i.path.split('/').at(-1)}:{i.lineStart}
-              </span>
-            </span>
-            <span className={cx('text-[13px] text-text', i.triage === 'false_positive' && 'line-through')}>{i.title}</span>
-          </button>
-        </li>
+    <li>
+      <button
+        type="button"
+        aria-current={i.id === selectedId ? 'true' : undefined}
+        onClick={() => onPick(i)}
+        className={cx(
+          'flex w-full flex-col gap-1 border-0 border-b border-line px-3 py-2 text-left',
+          i.id === selectedId ? 'bg-sel' : 'bg-transparent hover:bg-bg',
+          i.triage === 'false_positive' && 'opacity-55',
+        )}
+      >
+        <span className="flex items-center gap-1.5">
+          <SeverityBadge severity={i.severity} />
+          {i.source === 'llm' && <span className="font-mono text-[11px] text-muted">llm</span>}
+          {i.triage === 'false_positive' && <span className="font-mono text-[11px] text-muted">오탐</span>}
+          <span className="ml-auto truncate font-mono text-[11px] text-muted">
+            {i.path.split('/').at(-1)}:{i.lineStart}
+          </span>
+        </span>
+        <span className={cx('text-[13px] text-text', i.triage === 'false_positive' && 'line-through')}>{i.title}</span>
+      </button>
+    </li>
+  )
+}
+
+function IssuesPane({ issues, selectedId, onPick, grouped }: { issues: Issue[]; selectedId: string | null; onPick: (i: Issue) => void; grouped: boolean }) {
+  if (issues.length === 0) return <Empty title="조건에 맞는 이슈가 없습니다" />
+  if (!grouped)
+    return (
+      <ul className="m-0 list-none py-1 pl-0">
+        {issues.map((i) => (
+          <IssueRow key={i.id} i={i} selectedId={selectedId} onPick={onPick} />
+        ))}
+      </ul>
+    )
+  // 같은 규칙끼리 묶어 접어서 보여준다 (반복되는 지적이 많을 때)
+  const groups = new Map<string, Issue[]>()
+  for (const i of issues) groups.set(i.ruleId, [...(groups.get(i.ruleId) ?? []), i])
+  return (
+    <div className="py-1">
+      {[...groups.values()].map((list) => (
+        <details key={list[0].ruleId} open={list.some((i) => i.id === selectedId)} className="border-b border-line">
+          <summary className="flex cursor-pointer items-center gap-1.5 px-3 py-2">
+            <SeverityBadge severity={list[0].severity} />
+            <span className="flex-1 truncate text-[13px]">{list[0].title}</span>
+            <span className="font-mono text-[11px] text-muted">{list.length}</span>
+          </summary>
+          <ul className="m-0 list-none border-t border-line bg-bg py-0 pl-0">
+            {list.map((i) => (
+              <IssueRow key={i.id} i={i} selectedId={selectedId} onPick={onPick} />
+            ))}
+          </ul>
+        </details>
       ))}
-    </ul>
+    </div>
   )
 }
 
@@ -204,7 +234,8 @@ function Workspace({ analysis }: { analysis: Analysis }) {
   const [params, setParams] = useSearchParams()
   const [leftTab, setLeftTab] = useState<'files' | 'issues'>('files')
   const [sevFilter, setSevFilter] = useState<Severity | null>(null)
-  const [hideFp, setHideFp] = useState(false)
+  const [hideFp, setHideFp] = useState(true)
+  const [groupByRule, setGroupByRule] = useState(false)
 
   const files = useQuery({ queryKey: ['analysisFiles', analysis.id], queryFn: () => api.listAnalysisFiles(analysis.id) })
   const issues = useQuery({ queryKey: ['issues', analysis.id], queryFn: () => api.listIssues(analysis.id) })
@@ -283,6 +314,10 @@ function Workspace({ analysis }: { analysis: Analysis }) {
                 </button>
               )}
               <label className="ml-auto flex items-center gap-1 text-muted">
+                <input type="checkbox" checked={groupByRule} onChange={(e) => setGroupByRule(e.target.checked)} />
+                규칙별
+              </label>
+              <label className="flex items-center gap-1 text-muted">
                 <input type="checkbox" checked={hideFp} onChange={(e) => setHideFp(e.target.checked)} />
                 오탐 숨김
               </label>
@@ -292,7 +327,7 @@ function Workspace({ analysis }: { analysis: Analysis }) {
             {leftTab === 'files' ? (
               <FilesPane files={files.data} issues={sorted} fileId={fileId} onPick={pickFile} />
             ) : (
-              <IssuesPane issues={visible} selectedId={detail?.id ?? null} onPick={pickIssue} />
+              <IssuesPane issues={visible} selectedId={detail?.id ?? null} onPick={pickIssue} grouped={groupByRule} />
             )}
           </div>
         </aside>

@@ -93,7 +93,10 @@
 
 | Method | Path | 요청 | 응답 |
 |---|---|---|---|
-| PATCH | `/issues/{issueId}` | `{ triage: "open" \| "false_positive" }` | `Issue` |
+| PATCH | `/issues/{issueId}` | `{ triage: "open" \| "false_positive" }` | `Issue` (오탐 표시는 프로젝트에 기억됨) |
+| POST | `/issues/{issueId}/suppress-rule` | — | `Issue[]` (이 프로젝트에서 규칙 숨김, 바뀐 이슈들) |
+| GET | `/projects/{projectId}/suppressions` | — | `Suppression[]` |
+| DELETE | `/projects/{projectId}/suppressions/{id}` | — | 204 (기억 해제, 그 기억으로 처리된 이슈를 다시 엶) |
 | POST | `/issues/{issueId}/apply-suggestion` | — | `Analysis` (새 분석, `PENDING`) |
 
 `apply-suggestion`: 원본 프로젝트 파일은 변경하지 않는다. 해당 이슈가 속한 분석의 파일 스냅샷을 복사해 패치를 적용하고,
@@ -134,6 +137,7 @@ interface Issue {
   title: string; message: string; lineStart: number; lineEnd: number
   fingerprint: string            // 재분석 간 같은 이슈 식별
   triage: 'open' | 'false_positive'
+  triageBy: 'user' | 'memory' | 'rule' | 'ai' | null  // 직접 표시 / 이전 표시 기억 / 숨긴 규칙 / AI 판단
   aiReview: {
     cause: string; impact: string; condition: string; recommendation: string
     confidence: 'low' | 'medium' | 'high'; modelName: string

@@ -9,6 +9,7 @@ import type {
   Meta,
   Project,
   SourceFile,
+  Suppression,
   TestsResponse,
   Triage,
   User,
@@ -42,7 +43,12 @@ export interface ApiClient {
   getAnalysisFileContent(analysisId: string, fileId: string): Promise<FileContent>
   listIssues(analysisId: string): Promise<Issue[]>
   listTests(analysisId: string): Promise<TestsResponse>
+  /** 오탐 표시는 프로젝트에 기억되어 다음 분석에도 적용된다 */
   updateIssueTriage(issueId: string, triage: Triage): Promise<Issue>
+  /** 이 프로젝트에서 규칙 전체를 숨긴다. 바뀐 이슈들을 돌려준다 */
+  suppressRule(issueId: string): Promise<Issue[]>
+  listSuppressions(projectId: string): Promise<Suppression[]>
+  deleteSuppression(projectId: string, suppressionId: string): Promise<void>
   /** 원본은 두고 임시 작업 공간에 제안을 적용해 재분석한다. */
   applySuggestion(issueId: string): Promise<Analysis>
   compareWithParent(analysisId: string): Promise<AnalysisComparison | null>

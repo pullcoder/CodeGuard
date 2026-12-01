@@ -198,4 +198,29 @@ describe('분석 흐름', () => {
     expect(a.languages?.[0]).toMatchObject({ language: 'python', analyzed: true })
     expect(a.aiSummary?.riskAreas.length).toBeGreaterThan(0)
   })
+
+  it('오탐 표시는 기억되어 다음 분석에 적용되고, 해제하면 다시 열린다', async () => {
+    await signUp()
+    const [p] = await api.listProjects()
+    const [a1] = await api.listAnalyses(p.id)
+    const target = (await api.listIssues(a1.id)).find((i) => i.cwe === 'CWE-78')!
+    await api.updateIssueTriage(target.id, 'false_positive')
+    expect((await api.getAnalysis(a1.id)).falsePositiveCount).toBe(1)
+    const a2 = await waitDone((await api.createAnalysis(p.id, { aiReview: false })).id)
+    const again = (await api.listIssues(a2.id)).find((i) => i.fingerprint === target.fingerprint)!
+    expect(again).toMatchObject({ triage: 'false_positive', triageBy: 'memory' })
+    const [sup] = await api.listSuppressions(p.id)
+    await api.deleteSuppression(p.id, sup.id)
+    expect((await api.listIssues(a2.id)).find((i) => i.id === again.id)!.triage).toBe('open')
+  })
+
+  it('규칙 숨기기는 같은 규칙 이슈를 모두 오탐 처리한다', async () => {
+    await signUp()
+    const [p] = await api.listProjects()
+    const [a] = await api.listAnalyses(p.id)
+    const issue = (await api.listIssues(a.id))[0]
+    const changed = await api.suppressRule(issue.id)
+    expect(changed.every((i) => i.triage === 'false_positive')).toBe(true)
+    expect((await api.listSuppressions(p.id))[0].kind).toBe('rule')
+  })
 })

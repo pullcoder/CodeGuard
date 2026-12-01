@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, isRunning, type Analysis, type Project, type SourceFile } from '../api'
+import { api, isRunning, type Analysis, type Project, type SourceFile, type Suppression } from '../api'
 import { SeverityBar } from '../components/SeverityBar'
 import { Button, Empty, ErrorState, Field, Loading, Panel, StatusBadge, TextArea } from '../components/ui'
 import { cx } from '../lib/styles'
@@ -91,6 +91,57 @@ function FileTable({ files }: { files: SourceFile[] }) {
   )
 }
 
+function SuppressionTable({ projectId, rows }: { projectId: string; rows: Suppression[] }) {
+  const qc = useQueryClient()
+  const del = useMutation({
+    mutationFn: (id: string) => api.deleteSuppression(projectId, id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['suppressions', projectId] })
+      qc.invalidateQueries({ queryKey: ['issues'] })
+      qc.invalidateQueries({ queryKey: ['analysis'] })
+      qc.invalidateQueries({ queryKey: ['analyses', projectId] })
+    },
+  })
+  if (rows.length === 0)
+    return <Empty title="기억된 오탐이 없습니다">분석 결과에서 ‘오탐으로 표시’하거나 ‘이 규칙 숨기기’를 누르면 여기에 쌓이고, 다음 분석부터 자동으로 적용됩니다.</Empty>
+  const th = 'border-b border-line px-4 py-2.5 text-left text-xs font-medium text-muted'
+  const td = 'border-b border-line px-4 py-2'
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[640px] border-collapse">
+        <thead>
+          <tr>
+            <th className={th}>종류</th>
+            <th className={th}>대상</th>
+            <th className={th}>규칙</th>
+            <th className={th}>등록</th>
+            <th className={th} />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((s) => (
+            <tr key={s.id}>
+              <td className={cx(td, 'whitespace-nowrap')}>{s.kind === 'rule' ? '규칙 숨김' : '이슈'}</td>
+              <td className={td}>
+                <div>{s.title}</div>
+                {s.path && <div className="font-mono text-[11px] text-muted">{s.path}</div>}
+              </td>
+              <td className={cx(td, 'font-mono text-[11px] text-muted')}>{s.ruleId}</td>
+              <td className={cx(td, 'font-mono text-xs text-muted')}>{formatDateTime(s.createdAt)}</td>
+              <td className={cx(td, 'text-right')}>
+                <Button size="sm" onClick={() => del.mutate(s.id)} disabled={del.isPending}>
+                  해제
+                </Button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="m-0 px-4 py-2 text-xs text-muted">해제하면 이 기억으로 오탐 처리됐던 이슈가 다시 열립니다.</p>
+    </div>
+  )
+}
+
 function EditProject({ project, onClose }: { project: Project; onClose: () => void }) {
   const qc = useQueryClient()
   const [name, setName] = useState(project.name)
@@ -135,7 +186,7 @@ export function ProjectDetailPage() {
   const { projectId = '' } = useParams()
   const nav = useNavigate()
   const qc = useQueryClient()
-  const [tab, setTab] = useState<'analyses' | 'files'>('analyses')
+  const [tab, setTab] = useState<'analyses' | 'files' | 'suppressions'>('analyses')
   const [aiReview, setAiReview] = useState(true)
   const [genTests, setGenTests] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -147,6 +198,7 @@ export function ProjectDetailPage() {
     refetchInterval: (q) => (q.state.data?.some((a) => isRunning(a.status)) ? 1500 : false),
   })
   const files = useQuery({ queryKey: ['files', projectId], queryFn: () => api.listFiles(projectId), enabled: tab === 'files' })
+  const sups = useQuery({ queryKey: ['suppressions', projectId], queryFn: () => api.listSuppressions(projectId) })
   const meta = useQuery({ queryKey: ['meta'], queryFn: api.meta, staleTime: 60_000 })
   const aiAvailable = meta.data?.aiAvailable ?? false
 
@@ -248,8 +300,17 @@ export function ProjectDetailPage() {
         <div role="tablist" aria-label="프로젝트 정보" className="flex border-b border-line px-2">
           {tabBtn('analyses', `분석 이력${analyses.data ? ` ${analyses.data.length}` : ''}`)}
           {tabBtn('files', `파일 ${p.fileCount}`)}
+          {tabBtn('suppressions', `오탐 기억${sups.data ? ` ${sups.data.length}` : ''}`)}
         </div>
-        {tab === 'analyses' ? (
+        {tab === 'suppressions' ? (
+          sups.isPending ? (
+            <Loading />
+          ) : sups.isError ? (
+            <ErrorState error={sups.error} onRetry={() => sups.refetch()} />
+          ) : (
+            <SuppressionTable projectId={projectId} rows={sups.data} />
+          )
+        ) : tab === 'analyses' ? (
           analyses.isPending ? <Loading /> : analyses.isError ? <ErrorState error={analyses.error} onRetry={() => analyses.refetch()} /> : <AnalysisTable analyses={analyses.data} />
         ) : files.isPending ? (
           <Loading />

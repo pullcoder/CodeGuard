@@ -14,6 +14,7 @@ import {
   type Project,
   type SeverityCounts,
   type SourceFile,
+  type Suppression,
   type TestCase,
   type User,
 } from '../types'
@@ -41,6 +42,7 @@ interface DB {
   analyses: StoredAnalysis[]
   issues: Issue[]
   tests?: TestCase[]
+  suppressions?: (Suppression & { projectId: string; key: string })[]
   seq: number
 }
 
@@ -196,11 +198,15 @@ function finalize(a: StoredAnalysis) {
     a.error = '분석할 Python 파일이 없습니다.'
   } else {
     const raw = analyze(py, { aiReview: a.options.aiReview })
-    const issues: Issue[] = raw.map((r) => ({
+    const sups = (db.suppressions ?? []).filter((s) => s.projectId === a.projectId)
+    const issues: Issue[] = raw.map((r) => {
+      const byIssue = sups.some((s) => s.kind === 'issue' && s.key === r.fingerprint)
+      const byRule = !byIssue && sups.some((s) => s.kind === 'rule' && s.key === r.ruleId)
+      return { ...r, triage: byIssue || byRule ? 'false_positive' : 'open', triageBy: byIssue ? 'memory' : byRule ? 'rule' : null } as const
+    }).map((r) => ({
       ...r,
       id: id('i'),
       analysisId: a.id,
-      triage: 'open',
       aiReview: r.aiReview ? { ...r.aiReview, modelName: MODEL } : null,
     }))
     db.issues.push(...issues)
@@ -221,10 +227,12 @@ function finalize(a: StoredAnalysis) {
       }
     }
     a.status = 'COMPLETED'
+    const open = issues.filter((i) => i.triage === 'open')
     a.severityCounts = zeroCounts()
-    for (const i of issues) a.severityCounts[i.severity]++
-    a.issueCount = issues.length
-    a.sourceCounts = { semgrep: issues.filter((i) => i.source === 'semgrep').length, llm: issues.filter((i) => i.source === 'llm').length }
+    for (const i of open) a.severityCounts[i.severity]++
+    a.issueCount = open.length
+    a.falsePositiveCount = issues.length - open.length
+    a.sourceCounts = { semgrep: open.filter((i) => i.source === 'semgrep').length, llm: open.filter((i) => i.source === 'llm').length }
   }
   a.completedAt = now()
   a.durationMs = new Date(a.completedAt).getTime() - new Date(a.createdAt).getTime()
@@ -269,6 +277,18 @@ function mockTests(analysisId: string, files: StoredFile[]): TestCase[] {
     })
   }
   return out
+}
+
+/** 열린 이슈 기준으로 요약 수치를 다시 센다 */
+function recount(a: StoredAnalysis) {
+  if (a.status !== 'COMPLETED') return
+  const all = db.issues.filter((i) => i.analysisId === a.id)
+  const open = all.filter((i) => i.triage === 'open')
+  a.severityCounts = zeroCounts()
+  for (const i of open) a.severityCounts[i.severity]++
+  a.issueCount = open.length
+  a.falsePositiveCount = all.length - open.length
+  a.sourceCounts = { semgrep: open.filter((i) => i.source === 'semgrep').length, llm: open.filter((i) => i.source === 'llm').length }
 }
 
 const publicAnalysis = (a: StoredAnalysis): Analysis => {
@@ -601,11 +621,53 @@ export const mockApi: ApiClient = {
     await delay()
     const issue = db.issues.find((i) => i.id === issueId)
     if (!issue) return fail(404, 'NOT_FOUND', '이슈를 찾을 수 없습니다.')
-    ownAnalysis(issue.analysisId)
+    const an = ownAnalysis(issue.analysisId)
     if (triage !== 'open' && triage !== 'false_positive') fail(422, 'VALIDATION', '잘못된 상태입니다.')
     issue.triage = triage
+    issue.triageBy = triage === 'false_positive' ? 'user' : null
+    db.suppressions = (db.suppressions ?? []).filter((s) => !(s.projectId === an.projectId && s.kind === 'issue' && s.key === issue.fingerprint))
+    if (triage === 'false_positive')
+      db.suppressions.push({ id: id('s'), projectId: an.projectId, kind: 'issue', key: issue.fingerprint, ruleId: issue.ruleId, path: issue.path, title: issue.title, createdAt: now() })
+    recount(an)
     save()
     return clone(issue)
+  },
+
+  async suppressRule(issueId) {
+    await delay()
+    const issue = db.issues.find((i) => i.id === issueId)
+    if (!issue) return fail(404, 'NOT_FOUND', '이슈를 찾을 수 없습니다.')
+    const an = ownAnalysis(issue.analysisId)
+    db.suppressions = db.suppressions ?? []
+    if (!db.suppressions.some((s) => s.projectId === an.projectId && s.kind === 'rule' && s.key === issue.ruleId))
+      db.suppressions.push({ id: id('s'), projectId: an.projectId, kind: 'rule', key: issue.ruleId, ruleId: issue.ruleId, path: null, title: issue.title, createdAt: now() })
+    const changed = db.issues.filter((i) => i.analysisId === an.id && i.ruleId === issue.ruleId)
+    for (const i of changed) if (i.triage === 'open') Object.assign(i, { triage: 'false_positive', triageBy: 'rule' })
+    recount(an)
+    save()
+    return clone(changed)
+  },
+
+  async listSuppressions(projectId) {
+    await delay()
+    ownProject(projectId)
+    return clone((db.suppressions ?? []).filter((s) => s.projectId === projectId).map(({ projectId: _p, key: _k, ...rest }) => rest)).reverse()
+  },
+
+  async deleteSuppression(projectId, sid) {
+    await delay()
+    ownProject(projectId)
+    const s = (db.suppressions ?? []).find((x) => x.id === sid && x.projectId === projectId)
+    if (!s) return fail(404, 'NOT_FOUND', '오탐 기억을 찾을 수 없습니다.')
+    const jobs = db.analyses.filter((x) => x.projectId === projectId)
+    for (const i of db.issues) {
+      if (!jobs.some((j) => j.id === i.analysisId) || i.triage !== 'false_positive') continue
+      if ((s.kind === 'issue' && i.fingerprint === s.key && (i.triageBy === 'memory' || i.triageBy === 'user')) || (s.kind === 'rule' && i.ruleId === s.key && i.triageBy === 'rule'))
+        Object.assign(i, { triage: 'open', triageBy: null })
+    }
+    jobs.forEach(recount)
+    db.suppressions = (db.suppressions ?? []).filter((x) => x !== s)
+    save()
   },
 
   async applySuggestion(issueId) {

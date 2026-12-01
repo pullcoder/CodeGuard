@@ -104,6 +104,8 @@ export interface Analysis {
   durationMs: number | null
   severityCounts: SeverityCounts
   issueCount: number
+  /** 오탐으로 분류되어 요약에서 제외된 이슈 수 */
+  falsePositiveCount?: number
   sourceCounts: Record<IssueSource, number>
   fileCount: number
   toolVersions: { semgrep: string; ruleset: string; model: string | null }
@@ -154,6 +156,8 @@ export interface Issue {
   lineEnd: number
   fingerprint: string
   triage: Triage
+  /** 오탐 처리 주체: 직접 표시 / 이전 표시 기억 / 숨긴 규칙 / AI 판단 */
+  triageBy?: 'user' | 'memory' | 'rule' | 'ai' | null
   aiReview: AiReview | null
 }
 
@@ -220,4 +224,13 @@ export interface AiSummary {
   architecture: string
   riskAreas: { path: string; reason: string }[]
   recommendations: string[]
+}
+
+export interface Suppression {
+  id: string
+  kind: 'issue' | 'rule'
+  ruleId: string
+  path: string | null
+  title: string
+  createdAt: string
 }

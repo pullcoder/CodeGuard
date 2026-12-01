@@ -64,6 +64,9 @@ export const httpApi: ApiClient = {
   listIssues: (id) => request('GET', `/analyses/${enc(id)}/issues`),
   listTests: (id) => request('GET', `/analyses/${enc(id)}/tests`),
   updateIssueTriage: (issueId, triage) => request('PATCH', `/issues/${enc(issueId)}`, { triage }),
+  suppressRule: (issueId) => request('POST', `/issues/${enc(issueId)}/suppress-rule`),
+  listSuppressions: (id) => request('GET', `/projects/${enc(id)}/suppressions`),
+  deleteSuppression: (id, sid) => request('DELETE', `/projects/${enc(id)}/suppressions/${enc(sid)}`),
   applySuggestion: (issueId) => request('POST', `/issues/${enc(issueId)}/apply-suggestion`),
   compareWithParent: (id) => request('GET', `/analyses/${enc(id)}/comparison`),
 }
