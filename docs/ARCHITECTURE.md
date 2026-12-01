@@ -71,7 +71,8 @@ backend/app/
 ├── analysis/
 │   ├── pipeline.py    단계별 실행
 │   ├── semgrep.py     샌드박스 명령, Semgrep 결과 파싱
-│   ├── context.py     AST 색인: 함수·import·호출부·라우트 진입점
+│   ├── context.py     구조 색인: 함수·import·호출부·진입점 (Python AST)
+│   ├── context_clike.py  JS/TS·Java 경량 색인: 주석·문자열 제거 후 정규식+중괄호 매칭, Express·Next.js·Spring 진입점
 │   ├── llm.py         프롬프트, 응답 검증, 패치 안전성 검사
 │   ├── masking.py     비밀값·개인정보 마스킹
 │   └── testgen.py     테스트 대상 선택, 생성, 실행, 커버리지 집계

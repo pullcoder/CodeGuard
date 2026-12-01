@@ -1,5 +1,6 @@
-"""프로젝트 구조 문맥. 파이썬 AST로 함수·import·호출 관계를 색인해 LLM에 '이 코드를 누가 부르는가'를 알려준다.
+"""프로젝트 구조 문맥. 함수·import·호출 관계를 색인해 LLM에 '이 코드를 누가 부르는가'를 알려준다.
 
+Python 은 AST, JavaScript/TypeScript·Java 는 context_clike 의 경량 색인을 쓴다.
 코드는 실행하지 않고 파싱만 한다. 파싱할 수 없는 파일은 건너뛴다.
 """
 
@@ -11,6 +12,7 @@ from .masking import mask
 MAX_CALLERS = 5
 CALLER_CONTEXT = 3  # 호출 줄 앞뒤 줄 수
 ROUTE_HINTS = ("route", "get", "post", "put", "patch", "delete", "api_route", "websocket")
+JAVA_ENTRY = {"getmapping", "postmapping", "putmapping", "deletemapping", "patchmapping", "requestmapping", "path", "webservlet"}
 
 
 @dataclass
@@ -25,7 +27,11 @@ class Func:
     @property
     def is_entrypoint(self) -> bool:
         """웹 프레임워크 라우트 등 외부 입력을 받는 진입점으로 보이는지."""
-        return any(d.split("(")[0].rsplit(".", 1)[-1] in ROUTE_HINTS for d in self.decorators)
+        for d in self.decorators:
+            last = d.split("(")[0].rsplit(".", 1)[-1]
+            if last in ROUTE_HINTS or last.lower() in JAVA_ENTRY or last == "RequestParam":
+                return True
+        return False
 
 
 @dataclass
@@ -41,7 +47,8 @@ class ProjectIndex:
     files: dict[str, list[str]] = field(default_factory=dict)  # path -> lines
     funcs: list[Func] = field(default_factory=list)
     calls: list[Call] = field(default_factory=list)
-    imports: dict[str, set[str]] = field(default_factory=dict)  # path -> imported module names
+    imports: dict[str, set[str]] = field(default_factory=dict)  # path -> imported module names (Python)
+    links: dict[str, set[str]] = field(default_factory=dict)  # path -> 의존하는 파일 경로 (JS/TS·Java)
 
     def enclosing(self, path: str, line: int) -> Func | None:
         best = None
@@ -56,6 +63,11 @@ class ProjectIndex:
         for c in self.calls:
             if c.callee != func.name or (c.path == func.path and c.caller is func):
                 continue
+            if not func.path.endswith(".py"):
+                # JS/TS·Java: 같은 파일이거나, 호출한 파일이 정의 파일에 의존할 때만
+                if c.path == func.path or func.path in self.links.get(c.path, set()):
+                    out.append(c)
+                continue
             # 다른 파일이면 그 파일이 정의 모듈을 import 할 때만 (이름만 같은 함수 오탐 줄이기)
             if c.path != func.path and not any(
                 module == m or module.endswith("." + m) or m.endswith("." + module.rsplit(".", 1)[-1]) for m in self.imports.get(c.path, set())
@@ -65,6 +77,8 @@ class ProjectIndex:
         return out[:MAX_CALLERS]
 
     def importers_of(self, path: str) -> list[str]:
+        if not path.endswith(".py"):
+            return sorted(p for p, deps in self.links.items() if path in deps)
         module = module_name(path)
         short = module.rsplit(".", 1)[-1]
         return sorted(p for p, ms in self.imports.items() if p != path and any(m == module or m.endswith("." + short) or m == short for m in ms))
@@ -129,16 +143,30 @@ class _Visitor(ast.NodeVisitor):
 
 
 def build_index(files: dict[str, str]) -> ProjectIndex:
+    from . import context_clike
+
     index = ProjectIndex()
+    paths = set(files)
+    class_files: dict[str, str] = {}
+    for path in paths:
+        if path.endswith(".java"):
+            m = context_clike.JAVA_CLASS_RE.search(context_clike.blank(files[path], "java"))
+            if m:
+                class_files[m.group(1)] = path
     for path, content in files.items():
-        if not path.endswith(".py"):
-            continue
-        index.files[path] = content.split("\n")
-        try:
-            tree = ast.parse(content)
-        except (SyntaxError, ValueError):
-            continue
-        _Visitor(path, index).visit(tree)
+        if path.endswith(".py"):
+            index.files[path] = content.split("\n")
+            try:
+                tree = ast.parse(content)
+            except (SyntaxError, ValueError):
+                continue
+            _Visitor(path, index).visit(tree)
+        elif path.endswith(context_clike.JS_EXT):
+            index.files[path] = content.split("\n")
+            context_clike.index_js(index, path, content, paths)
+        elif path.endswith(".java"):
+            index.files[path] = content.split("\n")
+            context_clike.index_java(index, path, content, class_files)
     return index
 
 
@@ -155,7 +183,7 @@ def caller_context(index: ProjectIndex, path: str, line: int) -> str:
         return "이 코드는 함수 밖(모듈 최상위)에 있다."
     parts = [f"이 코드는 `{func.qualname}` 함수({path}:{func.start}) 안에 있다."]
     if func.is_entrypoint:
-        parts.append(f"이 함수 자체가 웹 요청 진입점이다 (데코레이터: {', '.join(func.decorators)}). 함수 인자는 외부 입력이다.")
+        parts.append(f"이 함수 자체가 웹 요청 진입점이다 (데코레이터/어노테이션: {', '.join(func.decorators)}). 함수 인자는 외부 입력이다.")
     callers = index.callers_of(func)
     if not callers:
         parts.append("프로젝트 안에서 이 함수를 호출하는 곳을 찾지 못했다 (외부에서 호출되거나 사용되지 않을 수 있음).")
@@ -164,7 +192,7 @@ def caller_context(index: ProjectIndex, path: str, line: int) -> str:
         who = f"`{c.caller.qualname}`" if c.caller else "모듈 최상위"
         entry = ""
         if c.caller and c.caller.is_entrypoint:
-            entry = f" — 이 호출자는 웹 요청 진입점이다 (데코레이터: {', '.join(c.caller.decorators)}), 인자는 외부 입력이다"
+            entry = f" — 이 호출자는 웹 요청 진입점이다 ({', '.join(c.caller.decorators)}), 인자는 외부 입력이다"
         elif c.caller:
             upper = [x for x in index.callers_of(c.caller) if x.caller and x.caller.is_entrypoint]
             if upper:

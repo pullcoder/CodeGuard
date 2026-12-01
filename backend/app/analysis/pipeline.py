@@ -204,7 +204,7 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
         update("AI_ANALYSIS")  # 취소 확인
         f, content = by_id[r.file_id]
         try:
-            ctx = context.caller_context(index, f.path, r.line_start) if f.path.endswith(".py") else ""
+            ctx = context.caller_context(index, f.path, r.line_start) if file_language(f.path) in CODE_LANGUAGES else ""
             rv = llm.review_issue(provider, content, f.path, r.line_start, r.line_end, r.title, r.message, r.rule_id, ctx, file_language(f.path))
         except llm.LLMError as e:
             log.warning("AI 리뷰 실패 (%s): %s", r.rule_id, e)
@@ -232,7 +232,7 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
         update("AI_ANALYSIS")
         known = [(r.line_start, r.line_end) for r in results if r.file_id == f.id]
         try:
-            ctx = context.file_context(index, f.path) if f.path.endswith(".py") else ""
+            ctx = context.file_context(index, f.path) if file_language(f.path) in CODE_LANGUAGES else ""
             found = llm.find_extra(provider, content, f.path, known, ctx, language=file_language(f.path))
         except llm.LLMError as e:
             log.warning("AI 추가 탐지 실패 (%s): %s", f.path, e)

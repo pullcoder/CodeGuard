@@ -73,7 +73,7 @@ def is_test_path(path: str) -> bool:
 def select_targets(index: context.ProjectIndex, issue_lines: dict[str, set[int]], limit: int) -> list[Target]:
     cands = []
     for f in index.funcs:
-        if "." in f.qualname or f.name.startswith("__") or f.is_entrypoint or f.decorators or is_test_path(f.path):
+        if not f.path.endswith(".py") or "." in f.qualname or f.name.startswith("__") or f.is_entrypoint or f.decorators or is_test_path(f.path):
             continue  # 메서드·매직 메서드·라우트·데코레이터 함수·테스트는 제외 (단독 호출이 어려움)
         lines = index.files[f.path]
         source = "\n".join(lines[f.start - 1 : f.end])
