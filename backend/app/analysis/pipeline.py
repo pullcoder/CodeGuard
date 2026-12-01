@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+import re
 import shutil
 import uuid
 from collections.abc import Callable
@@ -316,6 +317,17 @@ CWE_KEYWORDS = {
 }
 
 
+DIV_WORDS = ("0으로 나누", "0 으로 나누", "zero division", "division by zero", "divide by zero", "zerodivision")
+DIVISOR = re.compile(r"(?:/{1,2}|%)=?\s*([^\s;,)\]}]+)")
+NONZERO_LITERAL = re.compile(r"\(?\s*(?:0*[1-9]\d*(?:\.\d*)?|0*\.\d*[1-9]\d*)[lLfFdD]?\s*\)?")
+
+
+def literal_divisors_only(lines: list[str]) -> bool:
+    """줄의 나눗셈·나머지 연산 제수가 모두 0이 아닌 숫자 상수인지 (예: product / 10)."""
+    divisors = [m.group(1) for line in lines for m in DIVISOR.finditer(line)]
+    return bool(divisors) and all(NONZERO_LITERAL.fullmatch(d) for d in divisors)
+
+
 def clean_extra(found: list[llm.ExtraFinding], lines: list[str]) -> list[llm.ExtraFinding]:
     """AI 추가 탐지 정리: 같은 파일의 같은 제목 중복 제거, 빈 줄 위치 보정, 근거 없는 CWE·심각도 낮추기."""
     out: list[llm.ExtraFinding] = []
@@ -333,6 +345,8 @@ def clean_extra(found: list[llm.ExtraFinding], lines: list[str]) -> list[llm.Ext
             n = min(near, key=lambda k: abs(k - x.line_start))
             x.line_start = x.line_end = n
         text = f"{x.title} {x.message}".lower()
+        if (x.cwe == "CWE-369" or any(w in text for w in DIV_WORDS)) and literal_divisors_only(lines[x.line_start - 1 : x.line_end]):
+            continue  # 제수가 0이 아닌 상수라 0으로 나눌 수 없다
         if x.cwe in CWE_KEYWORDS and not any(k in text for k in CWE_KEYWORDS[x.cwe]):
             x.cwe = None  # 제목·설명과 맞지 않는 CWE
         if not x.reviewed:

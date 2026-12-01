@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 import httpx
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from ..config import get_settings
 from .masking import MASK, mask
@@ -50,6 +50,45 @@ class ReviewIn(BaseModel):
     is_false_positive_likely: bool = False
     patch: PatchIn | None = None
 
+    @model_validator(mode="after")
+    def _not_placeholder(self) -> "ReviewIn":
+        # 작은 모델이 출력 형식의 설명문을 그대로 베끼는 경우 → 형식 오류로 보고 재시도
+        if _norm(self.cause) in PLACEHOLDER_CAUSE or _norm(self.impact) in PLACEHOLDER_HINTS or _norm(self.recommendation) in PLACEHOLDER_HINTS:
+            raise ValueError("출력 형식 설명문을 그대로 반환함")
+        return self
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[\s.,·:;\"'`]+", "", text)
+
+
+# REVIEW_SCHEMA 의 설명문 (값으로 그대로 오면 내용이 없는 응답)
+PLACEHOLDER_HINTS = {
+    _norm(x)
+    for x in (
+        "문제 원인",
+        "문제 원인 (1~2문장). 오탐이면 왜 문제가 아닌지",
+        "악용되거나 오동작할 때의 영향",
+        "문제가 실제로 발생하는 조건. 코드에서 확인 안 되면 그렇다고 명시",
+        "개선 방법",
+    )
+}
+PLACEHOLDER_CAUSE = PLACEHOLDER_HINTS | {_norm("코드에서 확인되지 않음"), _norm("확인되지 않음")}
+
+# 리뷰 본문이 '문제가 아니다'라고 결론 내리는 표현. 플래그를 false 로 두고 이렇게 쓰는 경우가 있다.
+SAFE_PATTERNS = re.compile(
+    r"(위험이 없|위험은 없|위험성이 없|문제가 없|문제는 없|문제 없이|보안 문제가 없|실제로 발생할 수 없|"
+    r"(사용자|외부) 입력(이|에|을)? ?(아닌|닿지 않|의존하(고 있)?지 않|포함되지 않|사용되지 않)|"
+    r"상수(로만|로) 구성|고정(된)? (값|문자열)(로만|만|으로만))"
+)
+RISK_PATTERNS = re.compile(r"(위험이 있|위험성이 있|취약점이 있|취약합니다|공격이 가능|공격의 위험이 있|악용될 수 있)")
+
+
+def says_not_a_problem(cause: str, recommendation: str) -> bool:
+    """원인·개선 문장이 '실제 문제가 아님'을 근거와 함께 말하는지 (위험하다는 문장이 함께 있으면 아님)."""
+    text = f"{cause} {recommendation}"
+    return bool(SAFE_PATTERNS.search(text)) and not RISK_PATTERNS.search(text)
+
 
 class FindingIn(BaseModel):
     """작은 모델도 지키기 쉽도록 관대하게 받는다 (대소문자, 숫자 CWE, review 생략 허용)."""
@@ -61,6 +100,14 @@ class FindingIn(BaseModel):
     message: str = Field(min_length=1, max_length=500)
     cwe: str | None = Field(default=None, max_length=20)
     review: ReviewIn | None = None
+
+    @field_validator("review", mode="wrap")
+    @classmethod
+    def _review(cls, v: object, handler) -> object:  # noqa: ANN001
+        try:
+            return handler(v)
+        except ValidationError:
+            return None  # 리뷰가 형식에 맞지 않으면 리뷰만 버리고 탐지는 유지
 
     @field_validator("severity", mode="before")
     @classmethod
@@ -319,6 +366,9 @@ def review_issue(
 {PATCH_RULES}"""
     r = _ask(provider, nonce, user, ReviewIn)
     assert isinstance(r, ReviewIn)
+    if not r.is_false_positive_likely and says_not_a_problem(r.cause, r.recommendation):
+        # 본문은 '문제 아님'인데 플래그만 false 인 응답: 본문을 따른다 (오탐에는 패치를 붙이지 않는다)
+        r.is_false_positive_likely, r.patch = True, None
     return to_review(r, original_lines, (line_start, line_end), language)
 
 

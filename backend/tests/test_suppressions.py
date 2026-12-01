@@ -154,3 +154,69 @@ def test_reupload_keeps_memory(client, user):
     upload(client, p["id"], {**SRC, "app/extra.py": "x = 1\n"})  # 코드를 다시 올려도 같은 줄이면 기억이 적용된다
     _, issues2 = analyze(client, p["id"])
     assert by_line([i for i in issues2 if i["path"] == "app/tasks.py"], 6)["triageBy"] == "memory"
+
+
+def test_clean_extra_drops_division_by_literal():
+    lines = ["surtax = product / 10;", "avg = total / count;", "r = a % (3);"]
+    rv = llm.Review("c", "i", "c", "r", "low", None)
+    xs = [
+        llm.ExtraFinding(1, 1, "MEDIUM", "0으로 나누기 오류", "상품 가격이 0이면 오류", None, rv, False),
+        llm.ExtraFinding(2, 2, "MEDIUM", "0으로 나누기", "count 가 0이면 오류", "CWE-369", rv, True),
+        llm.ExtraFinding(3, 3, "LOW", "Division by zero", "a may be zero", None, rv, False),
+    ]
+    out = clean_extra(xs, lines)
+    assert [x.line_start for x in out] == [2]  # 제수가 0이 아닌 상수인 줄은 버리고 변수 제수는 유지
+
+
+class Scripted:
+    model_name = "fake"
+
+    def __init__(self, answers):
+        self.answers = list(answers)
+
+    def complete_json(self, system, user):
+        return self.answers.pop(0)
+
+
+BASE = {"cause": "원인", "impact": "영향", "condition": "조건", "recommendation": "개선", "confidence": "medium"}
+
+
+def test_review_placeholder_echo_is_retried_then_rejected():
+    echo = {**BASE, "cause": "코드에서 확인되지 않음", "impact": "악용되거나 오동작할 때의 영향"}
+    good = {**BASE, "cause": "CDN 스크립트에 integrity 가 없다"}
+    rv = llm.review_issue(Scripted([echo, good]), "<script src=x></script>\n", "a.html", 1, 1, "t", "m", "r", language="html")
+    assert rv.cause.startswith("CDN")
+    try:
+        llm.review_issue(Scripted([echo, echo]), "<script src=x></script>\n", "a.html", 1, 1, "t", "m", "r", language="html")
+        raise AssertionError("설명문 베끼기 응답이 채택됨")
+    except llm.LLMError:
+        pass
+
+
+def test_review_text_saying_safe_sets_false_positive():
+    safe = {
+        **BASE,
+        "cause": "값이 사용자 입력이 아닌 상수로 구성되어 있습니다. 따라서 XSS 공격의 위험이 없습니다.",
+        "recommendation": "문제 없이 유지할 수 있습니다.",
+    }
+    rv = llm.review_issue(Scripted([safe]), "el.innerHTML = '<b>x</b>';\n", "a.js", 1, 1, "t", "m", "r", language="javascript")
+    assert rv.false_positive_likely and rv.patch is None
+    risky = {**BASE, "cause": "사용자 입력이 포함되어 XSS 공격의 위험이 있습니다."}
+    rv2 = llm.review_issue(Scripted([risky]), "el.innerHTML = q;\n", "a.js", 1, 1, "t", "m", "r", language="javascript")
+    assert not rv2.false_positive_likely
+
+
+def test_ruleset_version_ignores_line_endings(tmp_path, monkeypatch):
+    from app.analysis import semgrep
+    from app.config import get_settings
+
+    (tmp_path / "a.yml").write_bytes(b"rules:\n  - id: x\n")
+    monkeypatch.setattr(get_settings(), "rules_dir", tmp_path)
+    semgrep.ruleset_version.cache_clear()
+    v1 = semgrep.ruleset_version()
+    (tmp_path / "a.yml").write_bytes(b"rules:\r\n  - id: x\r\n")
+    semgrep.ruleset_version.cache_clear()
+    try:
+        assert semgrep.ruleset_version() == v1
+    finally:
+        semgrep.ruleset_version.cache_clear()

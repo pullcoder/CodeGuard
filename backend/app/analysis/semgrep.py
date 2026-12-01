@@ -38,7 +38,7 @@ def ruleset_version() -> str:
     rules = sorted(get_settings().rules_dir.glob("*.yml"))
     h = hashlib.sha256()
     for r in rules:
-        h.update(r.read_bytes())
+        h.update(r.read_bytes().replace(b"\r\n", b"\n"))  # Windows 체크아웃(CRLF)에서도 같은 버전
     return f"codeguard@{h.hexdigest()[:12]}"
 
 
