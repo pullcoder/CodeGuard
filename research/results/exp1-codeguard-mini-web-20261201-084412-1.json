@@ -1,0 +1,600 @@
+{
+  "dataset": "codeguard-mini-web",
+  "model": "qwen2.5-coder:7b",
+  "semgrep": "1.97.0",
+  "ruleset": "codeguard@c7e7661013d0",
+  "results": [
+    {
+      "mode": "semgrep",
+      "seconds": 2.3,
+      "tp": 12,
+      "fp": 1,
+      "fn": 7,
+      "negatives_flagged": 1,
+      "matched_labels": [
+        0,
+        1,
+        5,
+        6,
+        7,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "precision": 0.9230769230769231,
+      "recall": 0.631578947368421,
+      "f1": 0.7499999999999999,
+      "findings": [
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 12,
+          "line_end": 17,
+          "rule": "codeguard.java.correctness.empty-catch",
+          "cwe": "CWE-390",
+          "source": "semgrep"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 14,
+          "line_end": 14,
+          "rule": "codeguard.java.sqli.string-query",
+          "cwe": "CWE-89",
+          "source": "semgrep"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 31,
+          "line_end": 31,
+          "rule": "codeguard.java.deserialization.object-input-stream",
+          "cwe": "CWE-502",
+          "source": "semgrep"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "codeguard.java.crypto.weak-hash",
+          "cwe": "CWE-327",
+          "source": "semgrep"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 39,
+          "line_end": 39,
+          "rule": "codeguard.java.crypto.weak-hash",
+          "cwe": "CWE-327",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/lib/db.js",
+          "line_start": 3,
+          "line_end": 3,
+          "rule": "codeguard.js.secrets.hardcoded",
+          "cwe": "CWE-798",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/lib/db.js",
+          "line_start": 4,
+          "line_end": 4,
+          "rule": "codeguard.js.tls.reject-unauthorized",
+          "cwe": "CWE-295",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/lib/view.js",
+          "line_start": 6,
+          "line_end": 6,
+          "rule": "codeguard.js.xss.inner-html",
+          "cwe": "CWE-79",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/lib/view.js",
+          "line_start": 14,
+          "line_end": 14,
+          "rule": "codeguard.js.injection.eval",
+          "cwe": "CWE-95",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/lib/view.js",
+          "line_start": 18,
+          "line_end": 18,
+          "rule": "codeguard.js.crypto.insecure-random",
+          "cwe": "CWE-330",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 6,
+          "line_end": 6,
+          "rule": "codeguard.js.sqli.string-query",
+          "cwe": "CWE-89",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 6,
+          "line_end": 6,
+          "rule": "codeguard.js.sqli.string-query",
+          "cwe": "CWE-89",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 16,
+          "line_end": 16,
+          "rule": "codeguard.js.cmdi.child-process",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 16,
+          "line_end": 16,
+          "rule": "codeguard.js.cmdi.child-process-bare",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/server.js",
+          "line_start": 16,
+          "line_end": 16,
+          "rule": "codeguard.js.redirect.open-redirect",
+          "cwe": "CWE-601",
+          "source": "semgrep"
+        }
+      ]
+    },
+    {
+      "mode": "llm",
+      "seconds": 39.0,
+      "tp": 15,
+      "fp": 6,
+      "fn": 4,
+      "negatives_flagged": 3,
+      "matched_labels": [
+        0,
+        1,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "precision": 0.7142857142857143,
+      "recall": 0.7894736842105263,
+      "f1": 0.7500000000000001,
+      "findings": [
+        {
+          "path": "api/src/main/java/shop/OrderController.java",
+          "line_start": 10,
+          "line_end": 10,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderController.java",
+          "line_start": 15,
+          "line_end": 15,
+          "rule": "llm",
+          "cwe": "CWE-369",
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderController.java",
+          "line_start": 20,
+          "line_end": 20,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 13,
+          "line_end": 14,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 31,
+          "line_end": 31,
+          "rule": "llm",
+          "cwe": "CWE-502",
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "llm",
+          "cwe": "CWE-327",
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 39,
+          "line_end": 39,
+          "rule": "llm",
+          "cwe": "CWE-327",
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 27,
+          "line_end": 27,
+          "rule": "llm",
+          "cwe": null,
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 16,
+          "line_end": 18,
+          "rule": "llm",
+          "cwe": null,
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 22,
+          "line_end": 24,
+          "rule": "llm",
+          "cwe": null,
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 42,
+          "line_end": 42,
+          "rule": "llm",
+          "cwe": null,
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 11,
+          "line_end": 15,
+          "rule": "llm",
+          "cwe": null,
+          "source": "llm"
+        },
+        {
+          "path": "web/lib/db.js",
+          "line_start": 3,
+          "line_end": 3,
+          "rule": "llm",
+          "cwe": "CWE-798",
+          "source": "llm"
+        },
+        {
+          "path": "web/lib/db.js",
+          "line_start": 4,
+          "line_end": 4,
+          "rule": "llm",
+          "cwe": "CWE-798",
+          "source": "llm"
+        },
+        {
+          "path": "web/lib/view.js",
+          "line_start": 14,
+          "line_end": 14,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "web/lib/view.js",
+          "line_start": 17,
+          "line_end": 17,
+          "rule": "llm",
+          "cwe": "CWE-327",
+          "source": "llm"
+        },
+        {
+          "path": "web/lib/view.js",
+          "line_start": 22,
+          "line_end": 22,
+          "rule": "llm",
+          "cwe": null,
+          "source": "llm"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 6,
+          "line_end": 6,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 16,
+          "line_end": 16,
+          "rule": "llm",
+          "cwe": "CWE-78",
+          "source": "llm"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 20,
+          "line_end": 20,
+          "rule": "llm",
+          "cwe": "CWE-78",
+          "source": "llm"
+        },
+        {
+          "path": "web/server.js",
+          "line_start": 11,
+          "line_end": 11,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "web/server.js",
+          "line_start": 15,
+          "line_end": 15,
+          "rule": "llm",
+          "cwe": "CWE-601",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "mode": "combined",
+      "seconds": 132.6,
+      "tp": 16,
+      "fp": 6,
+      "fn": 3,
+      "negatives_flagged": 1,
+      "matched_labels": [
+        0,
+        1,
+        2,
+        3,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        17
+      ],
+      "precision": 0.7272727272727273,
+      "recall": 0.8421052631578947,
+      "f1": 0.7804878048780488,
+      "findings": [
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 12,
+          "line_end": 17,
+          "rule": "codeguard.java.correctness.empty-catch",
+          "cwe": "CWE-390",
+          "source": "semgrep"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 14,
+          "line_end": 14,
+          "rule": "codeguard.java.sqli.string-query",
+          "cwe": "CWE-89",
+          "source": "semgrep"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 31,
+          "line_end": 31,
+          "rule": "codeguard.java.deserialization.object-input-stream",
+          "cwe": "CWE-502",
+          "source": "semgrep"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "codeguard.java.crypto.weak-hash",
+          "cwe": "CWE-327",
+          "source": "semgrep"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 39,
+          "line_end": 39,
+          "rule": "codeguard.java.crypto.weak-hash",
+          "cwe": "CWE-327",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/lib/db.js",
+          "line_start": 3,
+          "line_end": 3,
+          "rule": "codeguard.js.secrets.hardcoded",
+          "cwe": "CWE-798",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/lib/db.js",
+          "line_start": 4,
+          "line_end": 4,
+          "rule": "codeguard.js.tls.reject-unauthorized",
+          "cwe": "CWE-295",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/lib/view.js",
+          "line_start": 6,
+          "line_end": 6,
+          "rule": "codeguard.js.xss.inner-html",
+          "cwe": "CWE-79",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/lib/view.js",
+          "line_start": 14,
+          "line_end": 14,
+          "rule": "codeguard.js.injection.eval",
+          "cwe": "CWE-95",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/lib/view.js",
+          "line_start": 18,
+          "line_end": 18,
+          "rule": "codeguard.js.crypto.insecure-random",
+          "cwe": "CWE-330",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 6,
+          "line_end": 6,
+          "rule": "codeguard.js.sqli.string-query",
+          "cwe": "CWE-89",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 6,
+          "line_end": 6,
+          "rule": "codeguard.js.sqli.string-query",
+          "cwe": "CWE-89",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 16,
+          "line_end": 16,
+          "rule": "codeguard.js.cmdi.child-process",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 16,
+          "line_end": 16,
+          "rule": "codeguard.js.cmdi.child-process-bare",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "web/server.js",
+          "line_start": 16,
+          "line_end": 16,
+          "rule": "codeguard.js.redirect.open-redirect",
+          "cwe": "CWE-601",
+          "source": "semgrep"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderController.java",
+          "line_start": 16,
+          "line_end": 16,
+          "rule": "llm",
+          "cwe": "CWE-369",
+          "source": "llm"
+        },
+        {
+          "path": "api/src/main/java/shop/OrderDao.java",
+          "line_start": 27,
+          "line_end": 27,
+          "rule": "llm",
+          "cwe": "CWE-404",
+          "source": "llm"
+        },
+        {
+          "path": "web/lib/view.js",
+          "line_start": 17,
+          "line_end": 17,
+          "rule": "llm",
+          "cwe": "CWE-330",
+          "source": "llm"
+        },
+        {
+          "path": "web/lib/view.js",
+          "line_start": 22,
+          "line_end": 22,
+          "rule": "llm",
+          "cwe": null,
+          "source": "llm"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 21,
+          "line_end": 21,
+          "rule": "llm",
+          "cwe": "CWE-78",
+          "source": "llm"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 27,
+          "line_end": 27,
+          "rule": "llm",
+          "cwe": "CWE-682",
+          "source": "llm"
+        },
+        {
+          "path": "web/routes/orders.js",
+          "line_start": 32,
+          "line_end": 32,
+          "rule": "llm",
+          "cwe": "CWE-125",
+          "source": "llm"
+        },
+        {
+          "path": "web/server.js",
+          "line_start": 12,
+          "line_end": 12,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "web/server.js",
+          "line_start": 11,
+          "line_end": 11,
+          "rule": "llm",
+          "cwe": null,
+          "source": "llm"
+        },
+        {
+          "path": "web/server.js",
+          "line_start": 15,
+          "line_end": 15,
+          "rule": "llm",
+          "cwe": null,
+          "source": "llm"
+        },
+        {
+          "path": "web/server.js",
+          "line_start": 12,
+          "line_end": 12,
+          "rule": "llm",
+          "cwe": null,
+          "source": "llm"
+        }
+      ]
+    }
+  ]
+}
