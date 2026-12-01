@@ -18,7 +18,8 @@ export type AnalysisStatus =
 export const RUNNING_STATUSES: AnalysisStatus[] = ['PENDING', 'PREPROCESSING', 'STATIC_ANALYSIS', 'AI_ANALYSIS', 'TEST_GENERATION', 'TEST_EXECUTION']
 export const isRunning = (s: AnalysisStatus) => RUNNING_STATUSES.includes(s)
 
-export type IssueSource = 'semgrep' | 'llm'
+/** osv: 의존성 버전을 공개 취약점 DB(osv.dev)에 조회한 결과 */
+export type IssueSource = 'semgrep' | 'llm' | 'osv'
 export type Triage = 'open' | 'false_positive'
 
 export interface User {
@@ -37,6 +38,8 @@ export interface Meta {
   semgrep: string
   ruleset: string
   consentVersion: string
+  /** 의존성 취약점(CVE) 조회 사용 여부 */
+  cveLookup?: boolean
 }
 
 export type ProjectSource = { type: 'zip'; fileName: string } | { type: 'github'; url: string; commit: string }
@@ -116,6 +119,8 @@ export interface Analysis {
   aiSummary?: AiSummary | null
   /** 생성 테스트 실행 시 대상 파일 라인 커버리지(%) */
   testCoverage?: number | null
+  /** 의존성 취약점 조회 결과. 서버에서 꺼져 있으면 null */
+  depScan?: { status: 'ok' | 'failed'; packages: number; vulnerable: number } | null
   /** 제안 적용 후 재분석인 경우 원래 분석 */
   parentAnalysisId: string | null
   /** 재분석에 적용한 이슈 */

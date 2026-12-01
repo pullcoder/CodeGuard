@@ -14,6 +14,7 @@ from ..schemas import (
     AnalysisOptions,
     AnalysisOut,
     AnalysisSummary,
+    DepScanOut,
     IssueOut,
     LanguageStat,
     Patch,
@@ -32,7 +33,7 @@ def zero_counts() -> dict[str, int]:
 
 
 def job_stats(db: Session, job_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
-    stats: dict[uuid.UUID, dict] = defaultdict(lambda: {"sev": zero_counts(), "src": {"semgrep": 0, "llm": 0}, "total": 0, "files": 0, "fp": 0})
+    stats: dict[uuid.UUID, dict] = defaultdict(lambda: {"sev": zero_counts(), "src": {"semgrep": 0, "llm": 0, "osv": 0}, "total": 0, "files": 0, "fp": 0})
     if not job_ids:
         return stats
     rows = db.execute(
@@ -76,13 +77,14 @@ def analysis_out(job: AnalysisJob, st: dict) -> AnalysisOut:
         severity_counts=st["sev"] if done else zero_counts(),
         issue_count=st["total"] if done else 0,
         false_positive_count=st["fp"] if done else 0,
-        source_counts=st["src"] if done else {"semgrep": 0, "llm": 0},
+        source_counts=st["src"] if done else {"semgrep": 0, "llm": 0, "osv": 0},
         file_count=st["files"],
         languages=st.get("langs", []),
         ai_summary=AiSummaryOut.model_validate(job.ai_summary) if done and job.ai_summary else None,
         tool_versions=ToolVersions(semgrep=job.semgrep_version, ruleset=job.ruleset_version, model=job.model_name),
         error=job.error,
         test_coverage=job.test_coverage,
+        dep_scan=DepScanOut.model_validate(job.dep_scan) if done and job.dep_scan else None,
         parent_analysis_id=str(job.parent_id) if job.parent_id else None,
         applied_issue_id=str(job.applied_issue_id) if job.applied_issue_id else None,
     )

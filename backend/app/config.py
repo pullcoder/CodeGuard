@@ -61,6 +61,12 @@ class Settings(BaseSettings):
     llm_max_reviews: int = 40
     llm_max_scan_files: int = 20
 
+    # 알려진 취약점(CVE) 조회: 의존성 이름·버전을 공개 DB(osv.dev)로 보낸다. 기본 꺼짐
+    cve_lookup: bool = False
+    osv_url: str = "https://api.osv.dev"
+    osv_timeout: int = 20
+    osv_max_vulns: int = 200
+
     worker_poll_seconds: float = 1.0
     stale_job_minutes: int = 30
 

@@ -70,7 +70,7 @@ export function buildReportHtml(project: Project, analysis: Analysis, issues: Is
       const r = i.aiReview
       return `<section class="issue">
   <h3><span class="sev" style="color:${SEV_COLOR[i.severity]}">${SEVERITY_LABEL[i.severity]}</span> ${idx + 1}. ${escapeHtml(i.title)}</h3>
-  <p class="meta">${escapeHtml(i.path)}:${i.lineStart}${i.lineEnd !== i.lineStart ? `–${i.lineEnd}` : ''} · ${escapeHtml(i.cwe ?? '—')} · ${i.source === 'llm' ? 'AI 단독 탐지' : 'Semgrep'} · <code>${escapeHtml(i.ruleId)}</code></p>
+  <p class="meta">${escapeHtml(i.path)}:${i.lineStart}${i.lineEnd !== i.lineStart ? `–${i.lineEnd}` : ''} · ${escapeHtml(i.cwe ?? '—')} · ${i.source === 'llm' ? 'AI 단독 탐지' : i.source === 'osv' ? 'OSV 취약점 DB' : 'Semgrep'} · <code>${escapeHtml(i.ruleId)}</code></p>
   <p>${escapeHtml(i.message)}</p>
   ${snippet(contents[i.fileId], i)}
   ${

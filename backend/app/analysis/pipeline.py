@@ -15,7 +15,7 @@ from ..config import get_settings
 from ..models import AiReview, AnalysisFile, AnalysisJob, AnalysisResult, FileBlob, TestCase, utcnow
 from ..services import suppressions
 from ..services.sources import CODE_LANGUAGES, file_language, is_env_secret_file
-from . import context, llm, semgrep, summary, testgen
+from . import context, deps, llm, osv, semgrep, summary, testgen
 from .masking import MASK
 from .testgen import is_test_path
 
@@ -111,6 +111,10 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
                 )
             )
         results.extend(env_file_findings(job, files))
+        dep_scan = None
+        if s.cve_lookup:
+            dep_results, dep_scan = dependency_findings(job, files)
+            results.extend(dep_results)
         # 이 프로젝트에서 이전에 오탐으로 표시한 이슈·숨긴 규칙은 바로 오탐 처리 (AI 리뷰도 건너뜀)
         issue_keys, rule_keys = suppressions.load(db, job.project_id)
         suppressions.apply(results, issue_keys, rule_keys)
@@ -144,6 +148,7 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
         db.add_all(test_cases)
         locked.test_coverage = coverage
         locked.ai_summary = ai_summary
+        locked.dep_scan = dep_scan
         locked.status = "COMPLETED"
         locked.completed_at = utcnow()
         db.commit()
@@ -210,7 +215,7 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
     by_id = {f.id: (f, c) for f, c in files.values()}
     rank = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
 
-    for r in sorted((x for x in results if x.triage == "open"), key=lambda x: rank[x.severity])[: s.llm_max_reviews]:
+    for r in sorted((x for x in results if x.triage == "open" and x.source != "osv"), key=lambda x: rank[x.severity])[: s.llm_max_reviews]:
         update("AI_ANALYSIS")  # 취소 확인
         f, content = by_id[r.file_id]
         try:
@@ -278,6 +283,45 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
 
 
 ENV_RULE = "codeguard.config.env-file-committed"
+
+
+DEP_RULE = "osv.known-vulnerability"
+
+
+def dependency_findings(job: AnalysisJob, files: dict[str, tuple[AnalysisFile, str]]) -> tuple[list[AnalysisResult], dict]:
+    """의존성 파일의 패키지·버전을 OSV 에 조회해 알려진 취약점을 이슈로 만든다. 실패해도 분석은 계속한다."""
+    found = deps.collect({p: c for p, (_, c) in files.items()})
+    try:
+        vulns = osv.query(found)
+    except osv.OsvError as e:
+        log.warning("OSV 조회 실패: %s", e)
+        return [], {"status": "failed", "packages": len(found), "vulnerable": 0}
+    out = []
+    for i, vs in vulns.items():
+        if not vs:
+            continue
+        d = found[i]
+        f, content = files[d.path]
+        lines = content.split("\n")
+        severity, title, message, cwe = osv.describe(d, vs)
+        out.append(
+            AnalysisResult(
+                id=uuid.uuid4(),
+                triage="open",
+                job_id=job.id,
+                file_id=f.id,
+                rule_id=DEP_RULE,
+                source="osv",
+                severity=severity,
+                cwe=cwe,
+                title=title,
+                message=message,
+                line_start=d.line,
+                line_end=d.line,
+                fingerprint=fingerprint(DEP_RULE, d.path, f"{d.ecosystem}:{d.name}@{d.version}|{lines[d.line - 1] if d.line <= len(lines) else ''}"),
+            )
+        )
+    return out, {"status": "ok", "packages": len(found), "vulnerable": len(out)}
 
 
 def env_file_findings(job: AnalysisJob, files: dict[str, tuple[AnalysisFile, str]]) -> list[AnalysisResult]:

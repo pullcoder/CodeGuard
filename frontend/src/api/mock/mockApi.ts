@@ -232,7 +232,7 @@ function finalize(a: StoredAnalysis) {
     for (const i of open) a.severityCounts[i.severity]++
     a.issueCount = open.length
     a.falsePositiveCount = issues.length - open.length
-    a.sourceCounts = { semgrep: open.filter((i) => i.source === 'semgrep').length, llm: open.filter((i) => i.source === 'llm').length }
+    a.sourceCounts = { semgrep: open.filter((i) => i.source === 'semgrep').length, llm: open.filter((i) => i.source === 'llm').length, osv: open.filter((i) => i.source === 'osv').length }
   }
   a.completedAt = now()
   a.durationMs = new Date(a.completedAt).getTime() - new Date(a.createdAt).getTime()
@@ -288,7 +288,7 @@ function recount(a: StoredAnalysis) {
   for (const i of open) a.severityCounts[i.severity]++
   a.issueCount = open.length
   a.falsePositiveCount = all.length - open.length
-  a.sourceCounts = { semgrep: open.filter((i) => i.source === 'semgrep').length, llm: open.filter((i) => i.source === 'llm').length }
+  a.sourceCounts = { semgrep: open.filter((i) => i.source === 'semgrep').length, llm: open.filter((i) => i.source === 'llm').length, osv: open.filter((i) => i.source === 'osv').length }
 }
 
 const publicAnalysis = (a: StoredAnalysis): Analysis => {
@@ -333,7 +333,7 @@ function newAnalysis(projectId: string, files: StoredFile[], options: AnalysisOp
     durationMs: null,
     severityCounts: zeroCounts(),
     issueCount: 0,
-    sourceCounts: { semgrep: 0, llm: 0 },
+    sourceCounts: { semgrep: 0, llm: 0, osv: 0 },
     fileCount: files.length,
     toolVersions: { ...SEMGREP, model: options.aiReview ? MODEL : null },
     error: null,

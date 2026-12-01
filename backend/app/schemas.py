@@ -126,6 +126,12 @@ class ToolVersions(Model):
     model: str | None
 
 
+class DepScanOut(Model):
+    status: Literal["ok", "failed"]
+    packages: int
+    vulnerable: int
+
+
 class AnalysisOut(Model):
     id: str
     project_id: str
@@ -146,6 +152,7 @@ class AnalysisOut(Model):
     tool_versions: ToolVersions
     error: str | None
     test_coverage: float | None = None
+    dep_scan: DepScanOut | None = None
     parent_analysis_id: str | None
     applied_issue_id: str | None
 
@@ -174,7 +181,7 @@ class IssueOut(Model):
     file_id: str
     path: str
     rule_id: str
-    source: Literal["semgrep", "llm"]
+    source: Literal["semgrep", "llm", "osv"]
     severity: Severity
     cwe: str | None
     title: str
@@ -251,3 +258,4 @@ class MetaOut(Model):
     semgrep: str
     ruleset: str
     consent_version: str
+    cve_lookup: bool = False

@@ -87,6 +87,12 @@ function Summary({ analysis, filter, onFilter }: { analysis: Analysis; filter: S
         <span className="text-xs text-muted">분석 파일 · 탐지 출처</span>
         <span className="pt-1.5 font-mono text-[13px]">
           {analysis.fileCount} files · semgrep {analysis.sourceCounts.semgrep} · llm {analysis.sourceCounts.llm}
+          {analysis.depScan && (
+            <span className={analysis.depScan.status === 'failed' ? 'text-crit' : undefined}>
+              {' · '}
+              {analysis.depScan.status === 'ok' ? `CVE ${analysis.depScan.vulnerable}/${analysis.depScan.packages} pkgs` : 'CVE 조회 실패'}
+            </span>
+          )}
           {analysis.falsePositiveCount ? <span className="text-muted"> · 오탐 제외 {analysis.falsePositiveCount}</span> : null}
         </span>
       </div>
@@ -183,7 +189,7 @@ function IssueRow({ i, selectedId, onPick }: { i: Issue; selectedId: string | nu
       >
         <span className="flex items-center gap-1.5">
           <SeverityBadge severity={i.severity} />
-          {i.source === 'llm' && <span className="font-mono text-[11px] text-muted">llm</span>}
+          {i.source !== 'semgrep' && <span className="font-mono text-[11px] text-muted">{i.source === 'osv' ? 'cve' : 'llm'}</span>}
           {i.triage === 'false_positive' && <span className="font-mono text-[11px] text-muted">오탐</span>}
           <span className="ml-auto truncate font-mono text-[11px] text-muted">
             {i.path.split('/').at(-1)}:{i.lineStart}

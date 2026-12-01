@@ -191,7 +191,7 @@ def test_ai_review_masking_and_reanalysis(client, user):
     run_worker()
     a = client.get(f"/api/analyses/{a['id']}").json()
     assert a["status"] == "COMPLETED" and a["toolVersions"]["model"] == "fake-llm"
-    assert a["sourceCounts"] == {"semgrep": 4, "llm": 1}
+    assert a["sourceCounts"] == {"semgrep": 4, "llm": 1, "osv": 0}
 
     # LLM 에 비밀값·개인정보가 전달되지 않았다
     sent = "\n".join(u for _, u in fake.prompts)

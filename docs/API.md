@@ -36,7 +36,7 @@
 | POST | `/auth/logout` | — | 204 (서버 세션 삭제) |
 | DELETE | `/auth/me` | `{ password }` | 204 (회원 탈퇴: 모든 데이터 삭제) |
 | GET | `/auth/me` | — | `User` |
-| GET | `/meta` | — | `{ aiAvailable, model, semgrep, ruleset, consentVersion }` (인증 불필요) |
+| GET | `/meta` | — | `{ aiAvailable, model, semgrep, ruleset, consentVersion, cveLookup }` (인증 불필요) |
 
 - 비밀번호: 영문 대·소문자·숫자·특수문자 중 3종류 이상 8자 이상 또는 2종류 이상 10자 이상, 이메일 아이디 포함 금지. Argon2id 해시 저장.
 - 개인정보 수집·이용 동의(`agreePrivacy`)가 없으면 422 `CONSENT_REQUIRED`.
@@ -87,6 +87,7 @@
 - 상태: `PENDING → PREPROCESSING → STATIC_ANALYSIS → AI_ANALYSIS(aiReview) → TEST_GENERATION → TEST_EXECUTION(generateTests) → COMPLETED | FAILED | CANCELLED`
 - `generateTests`: LLM 이 함수별 pytest 를 만들고 테스트 러너 샌드박스(네트워크 차단)에서 실행. `Analysis.testCoverage`는 대상 파일 라인 커버리지(%)
 - 프론트는 진행 중일 때 `GET /analyses/{id}`를 1초 간격으로 폴링한다.
+- `CG_CVE_LOOKUP=true`면 정적 분석 단계에서 `requirements*.txt`·`pyproject.toml`·`package.json`·`pom.xml`·`build.gradle(.kts)`의 버전을 osv.dev 에 조회해 `source: 'osv'` 이슈를 만든다 (패키지당 1건, AI 리뷰 없음). `Analysis.depScan = { status: 'ok'|'failed', packages, vulnerable }`, 꺼져 있으면 `null`. 조회 실패해도 분석은 완료된다
 - `comparison`은 제안 적용 재분석(`parentAnalysisId` 있음)이 완료된 경우에만 값이 있다. 이슈 비교는 `fingerprint` 기준.
 
 ## 이슈
@@ -133,7 +134,7 @@ interface Analysis {
 
 interface Issue {
   id: string; analysisId: string; fileId: string; path: string
-  ruleId: string; source: 'semgrep' | 'llm'; severity: Severity; cwe: string | null
+  ruleId: string; source: 'semgrep' | 'llm' | 'osv'; severity: Severity; cwe: string | null
   title: string; message: string; lineStart: number; lineEnd: number
   fingerprint: string            // 재분석 간 같은 이슈 식별
   triage: 'open' | 'false_positive'

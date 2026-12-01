@@ -131,6 +131,8 @@ class AnalysisJob(Base):
     test_coverage: Mapped[float | None] = mapped_column(Float)
     # AI 저장소 요약 {summary, architecture, risk_areas: [{path, reason}], recommendations: [...]}
     ai_summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # 의존성 취약점 조회 결과 {status: ok|failed, packages, vulnerable}. 꺼져 있으면 None
+    dep_scan: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("analysis_jobs.id", ondelete="SET NULL"))
     applied_issue_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 

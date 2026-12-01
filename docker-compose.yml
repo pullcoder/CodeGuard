@@ -32,6 +32,7 @@ services:
       CG_SANDBOX_IMAGE: semgrep/semgrep:1.97.0
       CG_TESTRUNNER_IMAGE: codeguard-testrunner:1
       CG_TESTGEN_MAX_FUNCTIONS: ${CG_TESTGEN_MAX_FUNCTIONS:-8}
+      CG_CVE_LOOKUP: ${CG_CVE_LOOKUP:-false}
     depends_on:
       db:
         condition: service_healthy

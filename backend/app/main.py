@@ -55,6 +55,7 @@ def create_app() -> FastAPI:
             semgrep=semgrep.semgrep_version(),
             ruleset=semgrep.ruleset_version(),
             consent_version=s.consent_version,
+            cve_lookup=s.cve_lookup,
         )
 
     @api.get("/health", tags=["meta"])

@@ -72,6 +72,8 @@ erDiagram
     varchar ruleset_version
     varchar model_name
     float test_coverage
+    jsonb ai_summary
+    jsonb dep_scan
     uuid parent_id FK
     uuid applied_issue_id
   }

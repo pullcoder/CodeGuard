@@ -83,7 +83,7 @@ export function Tag({ children }: { children: ReactNode }) {
 }
 
 export function SourceTag({ source }: { source: IssueSource }) {
-  return <Tag>{source === 'semgrep' ? 'semgrep' : 'llm'}</Tag>
+  return <Tag>{source}</Tag>
 }
 
 export function StatusBadge({ status }: { status: AnalysisStatus }) {

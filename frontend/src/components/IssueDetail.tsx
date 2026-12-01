@@ -86,6 +86,11 @@ export function IssueDetail({ issue, canReanalyze }: { issue: Issue; canReanalyz
         {issue.triage === 'false_positive' && (
           <p className="m-0 bg-subtle px-2.5 py-1.5 text-xs text-muted">{FP_REASON[issue.triageBy ?? 'user']}</p>
         )}
+        {issue.source === 'osv' && (
+          <p className="m-0 bg-subtle px-2.5 py-1.5 text-xs text-muted">
+            의존성 이름·버전을 공개 취약점 DB(osv.dev)에 조회한 결과입니다. 실제 코드에서 취약한 기능을 쓰는지는 확인하지 않았습니다.
+          </p>
+        )}
         {issue.source === 'llm' && (
           <p className="m-0 bg-med-bg px-2.5 py-1.5 text-xs text-med">정적 분석 규칙이 아닌 AI가 단독으로 지적한 항목입니다. 오탐일 수 있으니 직접 확인하세요.</p>
         )}
