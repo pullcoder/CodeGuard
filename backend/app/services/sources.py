@@ -24,16 +24,70 @@ from ..config import get_settings
 from ..errors import ApiError
 from ..models import FileBlob, Project, SourceFile, utcnow
 
-SOURCE_EXTENSIONS = (".py",)
-# 함께 수집해 검사하는 설정·의존성 파일
-CONFIG_EXTENSIONS = (".toml", ".yaml", ".yml", ".ini", ".cfg")
 REQUIREMENTS_RE = re.compile(r"^requirements[\w.-]*\.(txt|in)$", re.I)
 DOCKERFILE_RE = re.compile(r"^(dockerfile|containerfile)([.-][\w.-]+)?$|^[\w.-]+\.dockerfile$", re.I)
 ENV_RE = re.compile(r"^\.env(\.[\w-]+)?$")
 ENV_TEMPLATE_RE = re.compile(r"\.(example|sample|template|dist|defaults?)$", re.I)
 ENV_LINE_RE = re.compile(r"^(\s*(?:export\s+)?[A-Za-z_][\w.]*\s*=\s*)(\S.*)$")
 BLOCKED_EXTENSIONS = (".exe", ".dll", ".so", ".dylib", ".bin", ".msi", ".bat", ".cmd", ".com", ".scr", ".jar", ".class", ".pyc")
-SKIP_PARTS = {"__pycache__", "node_modules"}
+SKIP_PARTS = {"__pycache__", "node_modules", "dist", "build", "target", "vendor", "coverage", "bower_components", "site-packages"}
+# 내용 대신 이름으로 거르는 파일: 바이너리·미디어·압축·잠금·최소화 파일
+SKIP_EXTENSIONS = (
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".ico",
+    ".bmp",
+    ".svgz",
+    ".pdf",
+    ".zip",
+    ".gz",
+    ".tgz",
+    ".bz2",
+    ".xz",
+    ".7z",
+    ".rar",
+    ".woff",
+    ".woff2",
+    ".ttf",
+    ".otf",
+    ".eot",
+    ".mp3",
+    ".mp4",
+    ".mov",
+    ".avi",
+    ".wav",
+    ".ogg",
+    ".webm",
+    ".psd",
+    ".sqlite",
+    ".db",
+    ".min.js",
+    ".min.css",
+    ".map",
+    ".lock",
+)
+SKIP_NAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "pipfile.lock", "composer.lock", "gemfile.lock", "cargo.lock"}
+
+# 언어별 분석 지원 여부 (규칙·AI 리뷰). 그 외 언어는 수집·표시만 하고 비밀값 검사만 적용한다.
+ANALYZED_LANGUAGES = {
+    "python", "javascript", "typescript", "java", "html",
+    "requirements", "toml", "yaml", "ini", "dockerfile", "env", "npm", "maven", "gradle",
+}  # fmt: skip
+CODE_LANGUAGES = {"python", "javascript", "typescript", "java"}  # AI 추가 탐지 대상
+_EXT_LANG = {
+    ".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript",
+    ".ts": "typescript", ".tsx": "typescript", ".mts": "typescript", ".cts": "typescript",
+    ".java": "java", ".html": "html", ".htm": "html",
+    ".css": "css", ".scss": "css", ".less": "css", ".vue": "vue", ".svelte": "svelte",
+    ".kt": "kotlin", ".go": "go", ".rb": "ruby", ".php": "php", ".cs": "csharp", ".c": "c", ".h": "c",
+    ".cpp": "cpp", ".hpp": "cpp", ".rs": "rust", ".swift": "swift", ".scala": "scala", ".sh": "shell",
+    ".sql": "sql", ".md": "markdown", ".rst": "markdown", ".txt": "text", ".json": "json", ".xml": "xml",
+    ".toml": "toml", ".yaml": "yaml", ".yml": "yaml", ".ini": "ini", ".cfg": "ini", ".properties": "ini",
+    ".gradle": "gradle", ".kts": "gradle",
+}  # fmt: skip
 GITHUB_RE = re.compile(r"^https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:/tree/([A-Za-z0-9._/-]{1,100}))?/?$")
 
 
@@ -63,22 +117,30 @@ def normalize_entry_path(raw: str) -> str | None:
     return "/".join(parts)
 
 
-def file_language(path: str) -> str | None:
-    """수집 대상이면 종류를, 아니면 None."""
+def file_language(path: str) -> str:
+    """파일 종류. 분석 지원 여부는 ANALYZED_LANGUAGES 로 판단한다."""
     name = PurePosixPath(path).name
     lower = name.lower()
-    if lower.endswith(SOURCE_EXTENSIONS):
-        return "python"
     if ENV_RE.match(name):
         return "env"
     if REQUIREMENTS_RE.match(name):
         return "requirements"
     if DOCKERFILE_RE.match(name):
         return "dockerfile"
-    for ext, lang in ((".toml", "toml"), (".yaml", "yaml"), (".yml", "yaml"), (".ini", "ini"), (".cfg", "ini")):
+    if lower == "package.json":
+        return "npm"
+    if lower == "pom.xml":
+        return "maven"
+    if lower in ("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"):
+        return "gradle"
+    for ext in sorted(_EXT_LANG, key=len, reverse=True):
         if lower.endswith(ext):
-            return lang
-    return None
+            return _EXT_LANG[ext]
+    return "text"
+
+
+def is_analyzed(path: str) -> bool:
+    return file_language(path) in ANALYZED_LANGUAGES
 
 
 def classify(path: str) -> str:
@@ -92,7 +154,9 @@ def classify(path: str) -> str:
         return "skip"
     if parts[-1].startswith(".") and not ENV_RE.match(parts[-1]):
         return "skip"
-    return "source" if file_language(path) else "skip"
+    if lower.endswith(SKIP_EXTENSIONS) or parts[-1].lower() in SKIP_NAMES:
+        return "skip"
+    return "source"  # 텍스트가 아니면 저장 단계(to_text)에서 버린다
 
 
 def is_env_secret_file(path: str) -> bool:
@@ -253,8 +317,8 @@ def store_blob(db: Session, text: str) -> tuple[str, int]:
 
 def replace_project_files(db: Session, project: Project, collected: Collected) -> int:
     texts = {p: t for p, raw in collected.files.items() if (t := to_text(raw)) is not None}
-    if not any(p.endswith(".py") for p in texts):
-        raise bad("분석할 수 있는 Python(.py) 소스 파일이 없습니다.", "NO_SOURCE")
+    if not any(file_language(p) in CODE_LANGUAGES or file_language(p) == "html" for p in texts):
+        raise bad("분석할 수 있는 소스 파일(Python, JavaScript/TypeScript, Java, HTML)이 없습니다.", "NO_SOURCE")
     texts = {p: mask_env(t) if file_language(p) == "env" else t for p, t in texts.items()}
     db.execute(delete(SourceFile).where(SourceFile.project_id == project.id))
     for path in sorted(texts):

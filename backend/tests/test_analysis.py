@@ -121,7 +121,8 @@ def test_static_analysis_end_to_end(client, user):
         ("app/report.py", 16, "CWE-89"),
         ("app/settings.py", 1, "CWE-798"),
     ]
-    assert a["severityCounts"] == {"CRITICAL": 1, "HIGH": 3, "MEDIUM": 0, "LOW": 0, "INFO": 0}
+    # settings.py 의 sk_live_ 키는 Python 규칙(HIGH)과 토큰 형식 규칙(CRITICAL)이 함께 잡지만 하나로 합쳐진다
+    assert a["severityCounts"] == {"CRITICAL": 2, "HIGH": 2, "MEDIUM": 0, "LOW": 0, "INFO": 0}
     assert all(i["aiReview"] is None and i["source"] == "semgrep" for i in issues)
     sql = next(i for i in issues if i["cwe"] == "CWE-89")
     assert sql["lineEnd"] == 17 and sql["severity"] == "CRITICAL"
@@ -282,7 +283,7 @@ def test_llm_bad_output_is_retried_then_skipped(client, user):
     a = client.get(f"/api/analyses/{a['id']}").json()
     assert a["status"] == "COMPLETED"  # AI 실패는 분석 전체를 실패시키지 않는다
     assert issues_of(client, a["id"])[0]["aiReview"] is None
-    assert Broken.calls == 4  # 리뷰 2회 + 추가 탐지 2회 (각 1회 재시도)
+    assert Broken.calls == 6  # 저장소 요약 2회 + 리뷰 2회 + 추가 탐지 2회 (각 1회 재시도)
 
 
 def test_stale_job_recovery(client, user):

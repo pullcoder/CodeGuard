@@ -129,6 +129,8 @@ class AnalysisJob(Base):
     ruleset_version: Mapped[str] = mapped_column(String(80), default="")
     model_name: Mapped[str | None] = mapped_column(String(120))
     test_coverage: Mapped[float | None] = mapped_column(Float)
+    # AI 저장소 요약 {summary, architecture, risk_areas: [{path, reason}], recommendations: [...]}
+    ai_summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("analysis_jobs.id", ondelete="SET NULL"))
     applied_issue_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 

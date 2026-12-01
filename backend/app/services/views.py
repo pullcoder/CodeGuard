@@ -14,6 +14,7 @@ from ..schemas import (
     AnalysisOut,
     AnalysisSummary,
     IssueOut,
+    LanguageStat,
     Patch,
     ProjectOut,
     SourceFileOut,
@@ -22,7 +23,7 @@ from ..schemas import (
     TestSummaryOut,
     ToolVersions,
 )
-from .sources import file_language
+from .sources import ANALYZED_LANGUAGES, file_language, is_analyzed
 
 
 def zero_counts() -> dict[str, int]:
@@ -43,8 +44,15 @@ def job_stats(db: Session, job_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
         st["sev"][sev] += n
         st["src"][src] += n
         st["total"] += n
-    for job_id, n in db.execute(select(AnalysisFile.job_id, func.count()).where(AnalysisFile.job_id.in_(job_ids)).group_by(AnalysisFile.job_id)):
-        stats[job_id]["files"] = n
+    langs: dict[uuid.UUID, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for job_id, path in db.execute(select(AnalysisFile.job_id, AnalysisFile.path).where(AnalysisFile.job_id.in_(job_ids))):
+        stats[job_id]["files"] += 1
+        langs[job_id][file_language(path)] += 1
+    for job_id, counts in langs.items():
+        stats[job_id]["langs"] = sorted(
+            (LanguageStat(language=k, files=v, analyzed=k in ANALYZED_LANGUAGES) for k, v in counts.items()),
+            key=lambda x: (not x.analyzed, -x.files, x.language),
+        )
     return stats
 
 
@@ -65,6 +73,8 @@ def analysis_out(job: AnalysisJob, st: dict) -> AnalysisOut:
         issue_count=st["total"] if done else 0,
         source_counts=st["src"] if done else {"semgrep": 0, "llm": 0},
         file_count=st["files"],
+        languages=st.get("langs", []),
+        ai_summary=job.ai_summary if done else None,
         tool_versions=ToolVersions(semgrep=job.semgrep_version, ruleset=job.ruleset_version, model=job.model_name),
         error=job.error,
         test_coverage=job.test_coverage,
@@ -130,7 +140,9 @@ def projects_out(db: Session, projects: list[Project]) -> list[ProjectOut]:
 
 
 def file_out(f: SourceFile | AnalysisFile) -> SourceFileOut:
-    return SourceFileOut(id=str(f.id), path=f.path, language=file_language(f.path) or "text", checksum=f.checksum, size=f.size, line_count=f.line_count)
+    return SourceFileOut(
+        id=str(f.id), path=f.path, language=file_language(f.path), analyzed=is_analyzed(f.path), checksum=f.checksum, size=f.size, line_count=f.line_count
+    )
 
 
 def issue_out(r: AnalysisResult) -> IssueOut:

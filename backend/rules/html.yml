@@ -1,0 +1,42 @@
+# CodeGuard HTML 규칙 (generic 정규식)
+
+rules:
+  - id: codeguard.html.target-blank
+    languages: [generic]
+    severity: INFO
+    message: target="_blank" 에 rel="noopener noreferrer" 가 없어 새 창이 원래 페이지를 조작할 수 있습니다.
+    metadata: { cwe: CWE-1022, cg_severity: LOW, title: target=_blank 의 rel 누락 }
+    paths: { include: ["*.html", "*.htm"] }
+    pattern-regex: '(?i)<a\b(?=[^>]*target\s*=\s*["'']_blank["''])(?![^>]*\brel\s*=)[^>]*>'
+
+  - id: codeguard.html.mixed-content
+    languages: [generic]
+    severity: WARNING
+    message: 스크립트·스타일·폼이 암호화되지 않은 http:// 로 연결됩니다.
+    metadata: { cwe: CWE-319, cg_severity: MEDIUM, title: 암호화되지 않은 리소스 연결 }
+    paths: { include: ["*.html", "*.htm"] }
+    pattern-regex: '(?i)<(?:script|link|iframe|form)\b[^>]*\b(?:src|href|action)\s*=\s*["'']http://(?!localhost|127\.0\.0\.1)[^"'']+'
+
+  - id: codeguard.html.javascript-url
+    languages: [generic]
+    severity: INFO
+    message: "javascript: URL 은 XSS 의 통로가 되기 쉽습니다. 이벤트 처리기를 사용하세요."
+    metadata: { cwe: CWE-79, cg_severity: LOW, title: "javascript: URL" }
+    paths: { include: ["*.html", "*.htm"] }
+    pattern-regex: '(?i)\bhref\s*=\s*["'']\s*javascript:'
+
+  - id: codeguard.html.external-script-no-sri
+    languages: [generic]
+    severity: INFO
+    message: 외부 CDN 스크립트에 무결성 검사(integrity)가 없습니다.
+    metadata: { cwe: CWE-353, cg_severity: LOW, title: 외부 스크립트 무결성 검사 누락 }
+    paths: { include: ["*.html", "*.htm"] }
+    pattern-regex: '(?i)<script\b(?=[^>]*\bsrc\s*=\s*["'']https?://)(?![^>]*\bintegrity\s*=)[^>]*>'
+
+  - id: codeguard.html.password-autocomplete
+    languages: [generic]
+    severity: INFO
+    message: 비밀번호 입력란이 GET 방식 폼에 있습니다. 비밀번호가 URL·로그에 남습니다.
+    metadata: { cwe: CWE-598, cg_severity: MEDIUM, title: GET 폼으로 비밀번호 전송 }
+    paths: { include: ["*.html", "*.htm"] }
+    pattern-regex: '(?is)<form\b(?=[^>]*\bmethod\s*=\s*["'']?get)[^>]*>(?:(?!</form>).)*type\s*=\s*["'']?password'

@@ -82,6 +82,7 @@ class SourceFileOut(Model):
     id: str
     path: str
     language: str = "python"
+    analyzed: bool = True
     checksum: str
     size: int
     line_count: int
@@ -99,6 +100,12 @@ class FileContentOut(Model):
 class AnalysisOptions(Model):
     ai_review: bool = True
     generate_tests: bool = False
+
+
+class LanguageStat(Model):
+    language: str
+    files: int
+    analyzed: bool
 
 
 class ToolVersions(Model):
@@ -121,6 +128,8 @@ class AnalysisOut(Model):
     issue_count: int
     source_counts: dict[str, int]
     file_count: int
+    languages: list[LanguageStat] = []
+    ai_summary: dict | None = None
     tool_versions: ToolVersions
     error: str | None
     test_coverage: float | None = None

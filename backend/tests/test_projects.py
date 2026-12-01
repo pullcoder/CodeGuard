@@ -32,7 +32,11 @@ def test_classify():
     assert classify("app/main.py") == "source"
     assert classify(".git/hooks/x.py") == "skip"
     assert classify("pkg/__pycache__/m.py") == "skip"
-    assert classify("README.md") == "skip"
+    assert classify("README.md") == "source"  # 모든 텍스트 파일 수집 (분석 여부는 언어로 판단)
+    assert classify("web/dist/app.js") == "skip"
+    assert classify("package-lock.json") == "skip"
+    assert classify("static/logo.png") == "skip"
+    assert classify("vendor.min.js") == "skip"
     assert classify("bin/tool.exe") == "blocked"
 
 
@@ -67,10 +71,16 @@ def test_zip_upload_filters_and_strips_root(client, user):
         client, p["id"], {"repo-main/app/main.py": "print(1)\n", "repo-main/README.md": "# x", "repo-main/.git/x.py": "", "repo-main/app/__pycache__/m.py": ""}
     )
     assert r.status_code == 200
-    assert r.json()["fileCount"] == 1 and r.json()["source"] == {"type": "zip", "fileName": "src.zip"}
+    assert r.json()["fileCount"] == 2 and r.json()["source"] == {"type": "zip", "fileName": "src.zip"}
     files = client.get(f"/api/projects/{p['id']}/files").json()
-    assert [f["path"] for f in files] == ["app/main.py"]
-    assert files[0]["lineCount"] == 2 and len(files[0]["checksum"]) == 64
+    assert [(f["path"], f["language"], f["analyzed"]) for f in files] == [("README.md", "markdown", False), ("app/main.py", "python", True)]
+    assert files[1]["lineCount"] == 2 and len(files[1]["checksum"]) == 64
+
+
+def test_binary_files_are_dropped(client, user):
+    p = new_project(client, "bin")
+    upload(client, p["id"], {"a.py": "x = 1\n", "data.bin.txt": b"\x00\x01\x02", "img.png": b"\x89PNG"})
+    assert [f["path"] for f in client.get(f"/api/projects/{p['id']}/files").json()] == ["a.py"]
 
 
 @pytest.mark.parametrize(
@@ -144,8 +154,15 @@ def test_github_url_validation(client, user, url):
         ("docker/Dockerfile.prod", "dockerfile"),
         (".env", "env"),
         (".env.production", "env"),
-        ("README.md", None),
-        ("data.json", None),
+        ("README.md", "markdown"),
+        ("data.json", "json"),
+        ("web/App.tsx", "typescript"),
+        ("src/Main.java", "java"),
+        ("index.html", "html"),
+        ("package.json", "npm"),
+        ("pom.xml", "maven"),
+        ("style.css", "css"),
+        ("LICENSE", "text"),
     ],
 )
 def test_file_language(path, kind):

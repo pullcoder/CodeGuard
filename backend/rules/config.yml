@@ -46,3 +46,34 @@ rules:
     paths:
       include: ["Dockerfile", "Dockerfile.*", "*.dockerfile", "Containerfile"]
     pattern-regex: '(?i)\b(?:curl|wget)\b[^|\n]*\|[ \t]*(?:sudo[ \t]+)?(?:ba|z)?sh\b'
+
+  - id: codeguard.secrets.known-token
+    languages: [generic]
+    severity: ERROR
+    message: 알려진 형식의 API 키·토큰·개인키가 파일에 들어 있습니다. 즉시 폐기·재발급하고 저장소에서 제거하세요.
+    metadata: { cwe: CWE-798, cg_severity: CRITICAL, title: 노출된 API 키·토큰 }
+    pattern-regex: '\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}|xox[abpr]-[A-Za-z0-9-]{10,}|sk_live_[A-Za-z0-9]{16,}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20})\b|-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----'
+
+  - id: codeguard.deps.npm-unpinned
+    languages: [generic]
+    severity: INFO
+    message: 의존성 버전이 "*", "latest" 이거나 git/http 주소입니다. 빌드 재현성과 공급망 보안이 떨어집니다.
+    metadata: { cwe: CWE-1104, cg_severity: LOW, title: 고정되지 않은 npm 의존성 }
+    paths: { include: ["package.json"] }
+    pattern-regex: '"[@\w./-]+"\s*:\s*"(?:\*|latest|x|(?:git\+)?https?://[^"]*|git(?:hub)?:[^"]*)"'
+
+  - id: codeguard.deps.maven-dynamic-version
+    languages: [generic]
+    severity: INFO
+    message: Maven 의존성 버전이 LATEST/RELEASE 이거나 범위로 지정되었습니다.
+    metadata: { cwe: CWE-1104, cg_severity: LOW, title: 고정되지 않은 Maven 의존성 }
+    paths: { include: ["pom.xml"] }
+    pattern-regex: '<version>\s*(?:LATEST|RELEASE|[\[(][^<]*)\s*</version>'
+
+  - id: codeguard.deps.gradle-dynamic-version
+    languages: [generic]
+    severity: INFO
+    message: Gradle 의존성 버전이 '+' 또는 latest 로 지정되었습니다.
+    metadata: { cwe: CWE-1104, cg_severity: LOW, title: 고정되지 않은 Gradle 의존성 }
+    paths: { include: ["build.gradle", "build.gradle.kts"] }
+    pattern-regex: '["''][\w.-]+:[\w.-]+:(?:[\w.]*\+|latest\.[\w]+)["'']'

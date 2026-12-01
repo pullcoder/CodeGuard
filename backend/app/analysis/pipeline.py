@@ -12,9 +12,10 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..models import AiReview, AnalysisFile, AnalysisJob, AnalysisResult, FileBlob, TestCase, utcnow
-from ..services.sources import is_env_secret_file
-from . import context, llm, semgrep, testgen
+from ..services.sources import CODE_LANGUAGES, file_language, is_env_secret_file
+from . import context, llm, semgrep, summary, testgen
 from .masking import MASK
+from .testgen import is_test_path
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +45,23 @@ def write_snapshot(db: Session, job: AnalysisJob, job_dir: Path) -> dict[str, tu
     return files
 
 
+SEV_RANK = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
+
+
+def dedupe_findings(findings: list[semgrep.Finding]) -> list[semgrep.Finding]:
+    """여러 규칙이 같은 위치의 같은 문제(같은 CWE)를 잡으면 가장 심각한 하나만 남긴다."""
+    best: dict[tuple, semgrep.Finding] = {}
+    out: list[semgrep.Finding] = []
+    for fd in findings:
+        if not fd.cwe:
+            out.append(fd)
+            continue
+        key = (fd.path, fd.line_start, fd.cwe)
+        if key not in best or SEV_RANK[fd.severity] < SEV_RANK[best[key].severity]:
+            best[key] = fd
+    return out + list(best.values())
+
+
 Update = Callable[..., None]
 """update(status, **fields): 별도 트랜잭션으로 상태를 기록하고, 취소되었으면 Cancelled 를 던진다."""
 
@@ -64,7 +82,7 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
 
         results: list[AnalysisResult] = []
         seen: set[str] = set()
-        for fd in findings:
+        for fd in dedupe_findings(findings):
             if fd.path not in files:
                 continue
             f, content = files[fd.path]
@@ -95,7 +113,12 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
         provider = llm.get_provider()
         if job.options.get("aiReview", True) and provider is not None:
             update("AI_ANALYSIS", model_name=provider.model_name)
+            path_of = {f.id: f.path for f, _ in files.values()}
+            ai_summary = summary.summarize(provider, {p: c for p, (_, c) in files.items()}, [(path_of[r.file_id], r.severity) for r in results])
             results.extend(ai_step(provider, files, results, update))
+
+        else:
+            ai_summary = None
 
         # 4) 테스트 생성·실행 (LLM 필요)
         test_cases: list[TestCase] = []
@@ -110,6 +133,7 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
         db.add_all(results)
         db.add_all(test_cases)
         locked.test_coverage = coverage
+        locked.ai_summary = ai_summary
         locked.status = "COMPLETED"
         locked.completed_at = utcnow()
         db.commit()
@@ -181,7 +205,7 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
         f, content = by_id[r.file_id]
         try:
             ctx = context.caller_context(index, f.path, r.line_start) if f.path.endswith(".py") else ""
-            rv = llm.review_issue(provider, content, f.path, r.line_start, r.line_end, r.title, r.message, r.rule_id, ctx)
+            rv = llm.review_issue(provider, content, f.path, r.line_start, r.line_end, r.title, r.message, r.rule_id, ctx, file_language(f.path))
         except llm.LLMError as e:
             log.warning("AI 리뷰 실패 (%s): %s", r.rule_id, e)
             continue
@@ -189,16 +213,27 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
 
     extra: list[AnalysisResult] = []
     seen = {r.fingerprint for r in results}
-    py_files = [(f, c) for f, c in files.values() if f.path.endswith(".py")]
-    # 진입점이 있거나 다른 파일에서 많이 쓰이는 파일을 먼저 본다
-    py_files.sort(key=lambda fc: (-any(fn.is_entrypoint for fn in index.funcs if fn.path == fc[0].path), -len(index.importers_of(fc[0].path)), fc[0].path))
-    for f, content in py_files[: s.llm_max_scan_files]:
+    code_files = [(f, c) for f, c in files.values() if file_language(f.path) in CODE_LANGUAGES and not is_test_path(f.path)]
+    hits = {}
+    for r in results:
+        hits[r.file_id] = hits.get(r.file_id, 0) + 1
+    # 정적 분석 결과가 많은 파일 → 진입점 → 다른 파일에서 많이 쓰이는 파일 순으로 본다
+    code_files.sort(
+        key=lambda fc: (
+            -hits.get(fc[0].id, 0),
+            -any(fn.is_entrypoint for fn in index.funcs if fn.path == fc[0].path),
+            -len(index.importers_of(fc[0].path)),
+            fc[0].path,
+        )
+    )
+    for f, content in code_files[: s.llm_max_scan_files]:
         if not content.strip():
             continue
         update("AI_ANALYSIS")
         known = [(r.line_start, r.line_end) for r in results if r.file_id == f.id]
         try:
-            found = llm.find_extra(provider, content, f.path, known, context.file_context(index, f.path))
+            ctx = context.file_context(index, f.path) if f.path.endswith(".py") else ""
+            found = llm.find_extra(provider, content, f.path, known, ctx, language=file_language(f.path))
         except llm.LLMError as e:
             log.warning("AI 추가 탐지 실패 (%s): %s", f.path, e)
             continue

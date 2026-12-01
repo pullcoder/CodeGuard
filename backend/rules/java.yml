@@ -1,0 +1,116 @@
+# CodeGuard Java 규칙
+
+rules:
+  - id: codeguard.java.sqli.string-query
+    languages: [java]
+    severity: ERROR
+    message: 문자열 결합으로 만든 SQL 을 실행합니다. PreparedStatement 의 바인딩 파라미터를 사용하세요.
+    metadata: { cwe: CWE-89, cg_severity: CRITICAL, title: 문자열로 만든 SQL 쿼리 }
+    patterns:
+      - pattern-either:
+          - pattern: $S.$M($A + $B, ...)
+          - pattern: $S.$M(String.format(...), ...)
+          - pattern: |
+              String $Q = $A + $B;
+              ...
+              $S.$M($Q, ...);
+      - metavariable-regex:
+          metavariable: $M
+          regex: ^(executeQuery|executeUpdate|execute|executeLargeUpdate|addBatch|prepareStatement|prepareCall|createQuery|createNativeQuery|query|update|queryForObject|queryForList|queryForMap)$
+      - pattern-regex: (?i)\b(select|insert|update|delete)\b
+
+  - id: codeguard.java.cmdi.runtime-exec
+    languages: [java]
+    severity: ERROR
+    message: Runtime.exec / ProcessBuilder 에 외부 값이 들어갑니다.
+    metadata: { cwe: CWE-78, cg_severity: HIGH, title: 외부 명령 실행 }
+    patterns:
+      - pattern-either:
+          - pattern: Runtime.getRuntime().exec($X)
+          - pattern: new ProcessBuilder($X, ...)
+      - pattern-not: Runtime.getRuntime().exec("...")
+      - pattern-not: new ProcessBuilder("...", ...)
+
+  - id: codeguard.java.deserialization.object-input-stream
+    languages: [java]
+    severity: ERROR
+    message: ObjectInputStream 으로 신뢰할 수 없는 데이터를 역직렬화하면 원격 코드 실행이 가능합니다.
+    metadata: { cwe: CWE-502, cg_severity: HIGH, title: Java 역직렬화 }
+    pattern-either:
+      - pattern: (ObjectInputStream $O).readObject()
+      - pattern: new ObjectInputStream(...).readObject()
+
+  - id: codeguard.java.crypto.weak-hash
+    languages: [java]
+    severity: WARNING
+    message: MD5/SHA-1 은 충돌 공격에 취약합니다.
+    metadata: { cwe: CWE-327, cg_severity: MEDIUM, title: 취약한 해시 알고리즘 }
+    pattern-either:
+      - pattern: MessageDigest.getInstance("MD5")
+      - pattern: MessageDigest.getInstance("SHA-1")
+      - pattern: MessageDigest.getInstance("SHA1")
+
+  - id: codeguard.java.crypto.weak-cipher
+    languages: [java]
+    severity: ERROR
+    message: DES/RC4/ECB 모드 등 안전하지 않은 암호 방식입니다. AES-GCM 을 사용하세요.
+    metadata: { cwe: CWE-327, cg_severity: HIGH, title: 취약한 암호 알고리즘 }
+    patterns:
+      - pattern: Cipher.getInstance("$ALG")
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: (?i)^(des|desede|rc2|rc4|blowfish|aes)(/ecb.*)?$|.*/ecb/.*
+
+  - id: codeguard.java.secrets.hardcoded
+    languages: [java]
+    severity: ERROR
+    message: 소스코드에 비밀번호·키로 보이는 값이 있습니다.
+    metadata: { cwe: CWE-798, cg_severity: HIGH, title: 하드코딩된 비밀값 }
+    patterns:
+      - pattern: String $NAME = "$VALUE";
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^[a-z0-9_]*(password|passwd|secret|apikey|api_key|accesskey|privatekey|token)[a-z0-9_]*$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^[^\s$<{][^\s]{3,}$
+
+  - id: codeguard.java.xxe.document-builder
+    languages: [java]
+    severity: WARNING
+    message: XML 파서에 외부 엔티티(XXE) 방어 설정이 보이지 않습니다. disallow-doctype-decl 기능을 켜세요.
+    metadata: { cwe: CWE-611, cg_severity: MEDIUM, title: XXE 방어 설정 누락 }
+    patterns:
+      - pattern: $F = DocumentBuilderFactory.newInstance();
+      - pattern-not-inside: |
+          $F = DocumentBuilderFactory.newInstance();
+          ...
+          $F.setFeature(...);
+
+  - id: codeguard.java.crypto.insecure-random
+    languages: [java]
+    severity: INFO
+    message: java.util.Random 은 보안 용도에 적합하지 않습니다. SecureRandom 을 사용하세요.
+    metadata: { cwe: CWE-330, cg_severity: LOW, title: 예측 가능한 난수 }
+    pattern-either:
+      - pattern: new Random()
+      - pattern: new java.util.Random()
+
+  - id: codeguard.java.correctness.empty-catch
+    languages: [java]
+    severity: INFO
+    message: 예외를 아무 처리 없이 삼킵니다.
+    metadata: { cwe: CWE-390, cg_severity: LOW, title: 비어 있는 catch }
+    pattern: |
+      try { ... } catch ($T $E) {}
+
+  - id: codeguard.java.tls.trust-all
+    languages: [java]
+    severity: ERROR
+    message: 모든 인증서를 신뢰하는 TrustManager/HostnameVerifier 입니다.
+    metadata: { cwe: CWE-295, cg_severity: HIGH, title: TLS 인증서 검증 우회 }
+    pattern-either:
+      - pattern: |
+          public void checkServerTrusted(...) {}
+      - pattern: |
+          public boolean verify(String $H, SSLSession $S) { return true; }

@@ -1,0 +1,180 @@
+# CodeGuard JavaScript / TypeScript (JSX, TSX 포함) 규칙
+
+rules:
+  - id: codeguard.js.injection.eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval / new Function / 문자열 setTimeout 은 문자열을 코드로 실행합니다.
+    metadata: { cwe: CWE-95, cg_severity: HIGH, title: eval()/new Function 사용 }
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: new Function(...)
+          - pattern: setTimeout("..." + $X, ...)
+          - pattern: setTimeout(`...${...}...`, ...)
+          - pattern: setInterval("..." + $X, ...)
+      - pattern-not: eval("...")
+
+  - id: codeguard.js.xss.inner-html
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: 문자열을 HTML 로 삽입합니다. 사용자 입력이 섞이면 XSS 가 됩니다. textContent 나 안전한 렌더링을 사용하세요.
+    metadata: { cwe: CWE-79, cg_severity: HIGH, title: innerHTML/document.write 로 HTML 삽입 }
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $X
+          - pattern: $EL.outerHTML = $X
+          - pattern: $EL.insertAdjacentHTML($P, $X)
+          - pattern: document.write($X)
+          - pattern: document.writeln($X)
+      - pattern-not: $EL.innerHTML = "..."
+      - pattern-not: $EL.outerHTML = "..."
+      - pattern-not: $EL.insertAdjacentHTML($P, "...")
+      - pattern-not: document.write("...")
+
+  - id: codeguard.js.xss.dangerously-set-inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: dangerouslySetInnerHTML 은 HTML 을 그대로 렌더링합니다. 신뢰할 수 없는 값이면 DOMPurify 등으로 정제하세요.
+    metadata: { cwe: CWE-79, cg_severity: MEDIUM, title: dangerouslySetInnerHTML 사용 }
+    pattern-regex: dangerouslySetInnerHTML\s*=\s*\{
+
+  - id: codeguard.js.cmdi.child-process
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: 셸을 거치는 child_process 호출에 문자열 리터럴이 아닌 값이 들어갑니다. execFile/spawn 에 인자 배열을 사용하세요.
+    metadata: { cwe: CWE-78, cg_severity: HIGH, title: child_process 명령 실행 }
+    patterns:
+      - pattern-either:
+          - pattern: $CP.exec($X, ...)
+          - pattern: $CP.execSync($X, ...)
+      - pattern-not: $CP.exec("...", ...)
+      - pattern-not: $CP.execSync("...", ...)
+      - metavariable-regex:
+          metavariable: $CP
+          regex: ^(child_process|cp|childProcess|proc)$
+
+  - id: codeguard.js.cmdi.child-process-bare
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: child_process 의 exec 에 문자열 리터럴이 아닌 값이 들어갑니다.
+    metadata: { cwe: CWE-78, cg_severity: HIGH, title: child_process 명령 실행 }
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              const { ..., exec, ... } = require("child_process");
+              ...
+          - pattern-inside: |
+              import { ..., exec, ... } from "child_process";
+              ...
+          - pattern-inside: |
+              const { ..., execSync, ... } = require("child_process");
+              ...
+          - pattern-inside: |
+              import { ..., execSync, ... } from "child_process";
+              ...
+      - pattern-either:
+          - pattern: exec($X, ...)
+          - pattern: execSync($X, ...)
+      - pattern-not: exec("...", ...)
+      - pattern-not: execSync("...", ...)
+
+  - id: codeguard.js.sqli.string-query
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: 문자열 결합·템플릿 문자열로 만든 SQL 을 실행합니다. 바인딩 파라미터(?, $1)를 사용하세요.
+    metadata: { cwe: CWE-89, cg_severity: CRITICAL, title: 문자열로 만든 SQL 쿼리 }
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$Q(`...${...}...`, ...)
+          - pattern: $DB.$Q("..." + $X, ...)
+          - pattern: $DB.$Q($A + $B, ...)
+      - metavariable-regex:
+          metavariable: $Q
+          regex: ^(query|execute|raw|exec|run|all|get|prepare|\$queryRawUnsafe|\$executeRawUnsafe)$
+      - pattern-regex: (?i)(select|insert|update|delete)\b
+
+  - id: codeguard.js.secrets.hardcoded
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: 소스코드에 비밀번호·키로 보이는 값이 있습니다. 환경 변수나 비밀 관리 도구를 사용하세요.
+    metadata: { cwe: CWE-798, cg_severity: HIGH, title: 하드코딩된 비밀값 }
+    patterns:
+      - pattern-either:
+          - pattern: const $NAME = "$VALUE"
+          - pattern: let $NAME = "$VALUE"
+          - pattern: var $NAME = "$VALUE"
+          - pattern: "{..., $NAME: \"$VALUE\", ...}"
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^[a-z0-9_]*(password|passwd|secret|api_?key|access_?key|private_?key|token)[a-z0-9_]*$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^[^\s$<{][^\s]{3,}$
+
+  - id: codeguard.js.tls.reject-unauthorized
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: TLS 인증서 검증이 꺼져 있습니다.
+    metadata: { cwe: CWE-295, cg_severity: HIGH, title: TLS 인증서 검증 비활성화 }
+    pattern-either:
+      - pattern: "{..., rejectUnauthorized: false, ...}"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+
+  - id: codeguard.js.crypto.weak-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: MD5/SHA1 은 충돌 공격에 취약합니다.
+    metadata: { cwe: CWE-327, cg_severity: MEDIUM, title: 취약한 해시 알고리즘 }
+    pattern-either:
+      - pattern: $C.createHash("md5")
+      - pattern: $C.createHash("sha1")
+
+  - id: codeguard.js.crypto.insecure-random
+    languages: [javascript, typescript]
+    severity: INFO
+    message: Math.random 은 보안 용도(토큰·비밀번호)에 적합하지 않습니다. crypto.randomUUID / getRandomValues 를 사용하세요.
+    metadata: { cwe: CWE-330, cg_severity: LOW, title: 예측 가능한 난수 }
+    patterns:
+      - pattern-either:
+          - pattern: const $V = <... Math.random() ...>
+          - pattern: let $V = <... Math.random() ...>
+      - metavariable-regex:
+          metavariable: $V
+          regex: (?i).*(token|secret|password|key|otp|nonce|salt|session).*
+
+  - id: codeguard.js.redirect.open-redirect
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: 요청 값으로 바로 리다이렉트합니다. 허용 목록으로 검증하세요.
+    metadata: { cwe: CWE-601, cg_severity: MEDIUM, title: 오픈 리다이렉트 }
+    pattern-either:
+      - pattern: $RES.redirect($REQ.query.$P)
+      - pattern: $RES.redirect($REQ.body.$P)
+      - pattern: $RES.redirect($REQ.params.$P)
+
+  - id: codeguard.js.storage.token-in-localstorage
+    languages: [javascript, typescript]
+    severity: INFO
+    message: 인증 토큰을 localStorage 에 저장하면 XSS 로 탈취될 수 있습니다. httpOnly 쿠키를 고려하세요.
+    metadata: { cwe: CWE-922, cg_severity: LOW, title: localStorage 에 토큰 저장 }
+    patterns:
+      - pattern: localStorage.setItem($K, $V)
+      - metavariable-regex:
+          metavariable: $K
+          regex: (?i).*(token|jwt|auth|session).*
+
+  - id: codeguard.js.correctness.empty-catch
+    languages: [javascript, typescript]
+    severity: INFO
+    message: 예외를 아무 처리 없이 삼킵니다.
+    metadata: { cwe: CWE-390, cg_severity: LOW, title: 비어 있는 catch }
+    pattern: |
+      try { ... } catch ($E) {}
+
+  - id: codeguard.jsx.target-blank
+    languages: [javascript, typescript]
+    severity: INFO
+    message: target="_blank" 에 rel="noopener noreferrer" 가 없습니다.
+    metadata: { cwe: CWE-1022, cg_severity: LOW, title: target=_blank 의 rel 누락 }
+    pattern-regex: '<a\b(?=[^>]*target=\{?["'']_blank["'']\}?)(?![^>]*\brel=)[^>]*>'
