@@ -122,3 +122,14 @@ def test_web_dataset_llm_modes_cover_js_and_java():
     by = {r.mode: r for r in results}
     assert by["combined"].tp == by["semgrep"].tp + 2
     assert {"javascript", "java"} <= o.languages
+
+
+def test_holdout_dataset_is_valid_and_baseline_recorded():
+    holdout = DATASET.parent / "codeguard-holdout"
+    files, meta = ev.load_dataset(holdout)
+    for item in meta["labels"] + meta["negatives"]:
+        assert 1 <= item["line"] <= len(files[item["path"]].split("\n")) and files[item["path"]].split("\n")[item["line"] - 1].strip()
+    _, results = ev.evaluate(holdout, ["semgrep"], None)
+    r = results[0]
+    # docs/RESEARCH.md 의 기준선과 같아야 한다. 규칙이 바뀌어 달라지면 문서도 갱신한다 (이 데이터셋으로 규칙을 조정하지 않는다)
+    assert (len(meta["labels"]), r.tp, r.fp, r.negatives_flagged) == (29, 14, 5, 5)

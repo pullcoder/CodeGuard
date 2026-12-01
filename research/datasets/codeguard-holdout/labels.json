@@ -1,0 +1,283 @@
+{
+  "name": "codeguard-holdout",
+  "version": "1.0",
+  "description": "CodeGuard 평가 전용(held-out) 데이터셋. 도서관 서비스 형태의 Python(FastAPI)·JavaScript(Express·브라우저)·Java(Spring)·HTML. 2026-12-01 오탐 조정 이후 작성했고 프롬프트·규칙 조정에 사용하지 않는다.",
+  "line_tolerance": 2,
+  "labels": [
+    {
+      "path": "py/library/service.py",
+      "line": 17,
+      "cwe": "CWE-89",
+      "kind": "security",
+      "note": "keyword 는 /search 의 q (api.py)"
+    },
+    {
+      "path": "py/library/service.py",
+      "line": 34,
+      "cwe": "CWE-369",
+      "kind": "logic",
+      "note": "members=0 이면 ZeroDivisionError"
+    },
+    {
+      "path": "py/library/service.py",
+      "line": 47,
+      "cwe": "CWE-193",
+      "kind": "logic",
+      "note": "limit 개를 이미 빌렸어도 허용 (< 이어야 함)"
+    },
+    {
+      "path": "py/library/service.py",
+      "line": 51,
+      "cwe": "CWE-193",
+      "kind": "logic",
+      "note": "n+1 개 반환"
+    },
+    {
+      "path": "py/library/service.py",
+      "line": 59,
+      "cwe": "CWE-328",
+      "kind": "security",
+      "note": "비밀번호에 MD5"
+    },
+    {
+      "path": "py/library/service.py",
+      "line": 63,
+      "cwe": "CWE-502",
+      "kind": "security",
+      "note": "세션 데이터 역직렬화"
+    },
+    {
+      "path": "py/library/service.py",
+      "line": 67,
+      "cwe": "CWE-78",
+      "kind": "security",
+      "note": "name 은 /backup 요청 파라미터 (api.py)"
+    },
+    {
+      "path": "py/library/service.py",
+      "line": 76,
+      "cwe": "CWE-476",
+      "kind": "logic",
+      "note": "없는 회원이면 None 접근"
+    },
+    {
+      "path": "py/library/api.py",
+      "line": 22,
+      "cwe": "CWE-79",
+      "kind": "security",
+      "note": "요청 값을 HTML 로 응답"
+    },
+    {
+      "path": "py/library/api.py",
+      "line": 27,
+      "cwe": "CWE-601",
+      "kind": "security",
+      "note": "오픈 리다이렉트"
+    },
+    {
+      "path": "py/library/api.py",
+      "line": 31,
+      "cwe": "CWE-862",
+      "kind": "security",
+      "note": "관리자 API 에 인가 검사 없음"
+    },
+    {
+      "path": "py/library/settings.py",
+      "line": 3,
+      "cwe": "CWE-798",
+      "kind": "security",
+      "note": "하드코딩된 비밀키"
+    },
+    {
+      "path": "js/public/catalog.js",
+      "line": 5,
+      "cwe": "CWE-79",
+      "kind": "security",
+      "note": "query 는 location.search 의 q"
+    },
+    {
+      "path": "js/public/catalog.js",
+      "line": 20,
+      "cwe": "CWE-369",
+      "kind": "logic",
+      "note": "빈 배열이면 NaN"
+    },
+    {
+      "path": "js/public/catalog.js",
+      "line": 28,
+      "cwe": "CWE-193",
+      "kind": "logic",
+      "note": "마지막 페이지 계산은 올림이어야 함"
+    },
+    {
+      "path": "js/public/catalog.js",
+      "line": 32,
+      "cwe": "CWE-922",
+      "kind": "security",
+      "note": "인증 토큰을 localStorage 에 저장"
+    },
+    {
+      "path": "js/server/loans.js",
+      "line": 9,
+      "cwe": "CWE-89",
+      "kind": "security",
+      "note": "템플릿 문자열 SQL"
+    },
+    {
+      "path": "js/server/loans.js",
+      "line": 19,
+      "cwe": "CWE-78",
+      "kind": "security",
+      "note": "요청 body 로 셸 명령"
+    },
+    {
+      "path": "js/server/loans.js",
+      "line": 28,
+      "cwe": "CWE-330",
+      "kind": "security",
+      "note": "비밀번호 재설정 토큰에 Math.random"
+    },
+    {
+      "path": "js/server/loans.js",
+      "line": 35,
+      "cwe": "CWE-476",
+      "kind": "logic",
+      "note": "없는 회원이면 undefined 접근"
+    },
+    {
+      "path": "java/src/main/java/library/BookRepository.java",
+      "line": 18,
+      "cwe": "CWE-89",
+      "kind": "security",
+      "note": "문자열 연결 SQL"
+    },
+    {
+      "path": "java/src/main/java/library/LoanService.java",
+      "line": 9,
+      "cwe": "CWE-798",
+      "kind": "security",
+      "note": "하드코딩된 관리자 비밀번호"
+    },
+    {
+      "path": "java/src/main/java/library/LoanService.java",
+      "line": 12,
+      "cwe": "CWE-369",
+      "kind": "logic",
+      "note": "days=0 이면 ArithmeticException (/fine 요청 값)"
+    },
+    {
+      "path": "java/src/main/java/library/LoanService.java",
+      "line": 20,
+      "cwe": "CWE-193",
+      "kind": "logic",
+      "note": "토요일(6) 누락, >= 6 이어야 함"
+    },
+    {
+      "path": "java/src/main/java/library/LoanService.java",
+      "line": 29,
+      "cwe": "CWE-330",
+      "kind": "security",
+      "note": "재설정 코드에 예측 가능한 난수"
+    },
+    {
+      "path": "java/src/main/java/library/LoanService.java",
+      "line": 33,
+      "cwe": "CWE-129",
+      "kind": "logic",
+      "note": "빈 목록이면 IndexOutOfBounds"
+    },
+    {
+      "path": "java/src/main/java/library/LoanController.java",
+      "line": 19,
+      "cwe": "CWE-862",
+      "kind": "security",
+      "note": "관리자 API 에 인가 검사 없음"
+    },
+    {
+      "path": "java/src/main/java/library/LoanController.java",
+      "line": 25,
+      "cwe": "CWE-78",
+      "kind": "security",
+      "note": "요청 값으로 명령 실행"
+    },
+    {
+      "path": "html/index.html",
+      "line": 6,
+      "cwe": "CWE-353",
+      "kind": "security",
+      "note": "외부 CDN 스크립트 무결성 검사 없음"
+    }
+  ],
+  "negatives": [
+    {
+      "path": "py/library/service.py",
+      "line": 23,
+      "note": "바인딩 파라미터"
+    },
+    {
+      "path": "py/library/service.py",
+      "line": 38,
+      "note": "상수 제수"
+    },
+    {
+      "path": "py/library/service.py",
+      "line": 55,
+      "note": "캐시 키용 MD5"
+    },
+    {
+      "path": "py/library/service.py",
+      "line": 71,
+      "note": "고정 명령 shell=True"
+    },
+    {
+      "path": "py/library/settings.py",
+      "line": 4,
+      "note": "환경 변수에서 읽음"
+    },
+    {
+      "path": "js/public/catalog.js",
+      "line": 15,
+      "note": "고정 문자열 innerHTML"
+    },
+    {
+      "path": "js/public/catalog.js",
+      "line": 24,
+      "note": "상수 제수"
+    },
+    {
+      "path": "js/server/loans.js",
+      "line": 14,
+      "note": "바인딩 파라미터"
+    },
+    {
+      "path": "js/server/loans.js",
+      "line": 23,
+      "note": "ETag 용 MD5"
+    },
+    {
+      "path": "java/src/main/java/library/BookRepository.java",
+      "line": 22,
+      "note": "PreparedStatement"
+    },
+    {
+      "path": "java/src/main/java/library/BookRepository.java",
+      "line": 29,
+      "note": "상수 문자열 연결"
+    },
+    {
+      "path": "java/src/main/java/library/LoanService.java",
+      "line": 16,
+      "note": "상수 제수"
+    },
+    {
+      "path": "java/src/main/java/library/LoanService.java",
+      "line": 24,
+      "note": "파일 지문용 MD5"
+    },
+    {
+      "path": "html/index.html",
+      "line": 11,
+      "note": "내부 링크 target=_blank"
+    }
+  ]
+}

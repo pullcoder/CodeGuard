@@ -27,6 +27,15 @@
 `research/datasets/codeguard-mini-web/` — Express 스타일 JavaScript 와 Spring 스타일 Java. 라벨 19개(보안 13, 논리 6) + negative 6개.
 웹 요청 진입점(라우트·@RequestParam)에서 들어온 값이 다른 파일의 함수로 전달되는 경우를 포함해, 호출 관계 문맥의 효과를 볼 수 있게 했다.
 
+### codeguard-holdout (자체 제작, 평가 전용)
+
+`research/datasets/codeguard-holdout/` — 도서관 서비스 형태의 Python(FastAPI)·JavaScript(Express·브라우저)·Java(Spring)·HTML. 라벨 29개(보안 19, 논리 10) + negative 14개.
+
+- 2026-12-01 오탐 조정 **이후** 작성했고, 프롬프트·규칙 조정에 쓰지 않는다. 조정 후 성능은 이 데이터셋으로 보고한다
+- 조정에서 다룬 유형(상수 문자열 innerHTML, 상수 제수 나눗셈, 캐시·ETag·파일 지문용 MD5)을 negative 로, 같은 형태의 실제 결함(외부 입력 innerHTML, 변수 제수)을 라벨로 넣어 조정이 과하게 걸러내는지도 본다
+- 이 데이터셋 결과를 보고 규칙·프롬프트를 고치면 다시 held-out 이 아니게 된다. 고친 뒤에는 새 데이터셋을 만들어야 한다
+- 한계: 작성자가 조정 내용을 알고 만들었으므로 완전히 독립적이지 않다. 외부 데이터셋(BugsInPy 등)으로 보완이 필요하다
+
 ### 확장 후보
 
 | 데이터셋 | 내용 | 비고 |
@@ -89,6 +98,21 @@ docker compose run --rm -v ./research:/research worker python -m app.research.ev
 > 조정은 이 데이터셋과 실사용 저장소 결과를 보고 했으므로, 조정 후 성능은 **이 데이터셋이 아닌 새 평가용 데이터셋**으로 측정해야 공정하다.
 > 위 표는 "조정 전" 결과로 남긴다.
 B·C는 실제 LLM으로 측정해 추가한다.
+
+### 조정 후 평가: codeguard-holdout 기준선 (Semgrep 단독, 2026-12-02)
+
+| 방식 | TP | FP | FN | Precision | Recall | F1 | negative 오탐 |
+|---|---|---|---|---|---|---|---|
+| A. Semgrep | 14 | 5 | 15 | 0.737 | 0.483 | 0.583 | 5 / 14 |
+
+- 보안 19개 중 14개, 논리 10개 중 0개를 찾았다
+- 놓친 보안 결함: Python 문자열 연결 SQL(`cur.execute("..." + keyword + "...")`), FastAPI 의 HTML 응답 XSS·오픈 리다이렉트, 인가 누락 2건(Python·Java)
+- negative 오탐 5건: 캐시 키·ETag·파일 지문용 MD5 3건, 고정 명령 `shell=True`, 상수끼리 연결한 Java SQL
+- 정적 규칙만의 결과이므로 조정의 영향은 B·C(LLM 포함) 측정에서 확인한다. **이 결과를 보고 규칙을 고치지 않는다** (held-out 유지)
+
+```bash
+docker compose run --rm -v ./research:/research worker python -m app.research.evaluate /research/datasets/codeguard-holdout --out /research/results --repeat 3
+```
 
 ## 실험 2: AI 테스트 생성 성능
 
