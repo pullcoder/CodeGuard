@@ -119,7 +119,9 @@ def run_job(db: Session, job: AnalysisJob, update: Update) -> None:
         if job.options.get("aiReview", True) and provider is not None:
             update("AI_ANALYSIS", model_name=provider.model_name)
             path_of = {f.id: f.path for f, _ in files.values()}
-            ai_summary = summary.summarize(provider, {p: c for p, (_, c) in files.items()}, [(path_of[r.file_id], r.severity) for r in results])
+            ai_summary = summary.summarize(
+                provider, {p: c for p, (_, c) in files.items()}, [(path_of[r.file_id], r.severity, r.title) for r in results if r.triage == "open"]
+            )
             extra = ai_step(provider, files, results, update)
             suppressions.apply(extra, issue_keys, rule_keys)
             results.extend(extra)

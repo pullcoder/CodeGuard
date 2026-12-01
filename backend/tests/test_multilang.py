@@ -98,3 +98,33 @@ def test_non_python_patch_keeps_control_flow():
     assert llm.validated_patch(drop, lines, (2, 3), "javascript") is None  # throw 를 지움
     keep = llm.PatchIn(line_start=3, line_end=3, replacement=["  return Number(x);"])
     assert llm.validated_patch(keep, lines, (3, 3), "javascript") is not None
+
+
+def test_summary_uses_root_readme_only_and_grounds_risks():
+    from app.analysis import summary
+
+    files = {
+        "index.html": "<html></html>\n",
+        "study/java/A.java": "class A {}\n",
+        "my_site/aven/README.md": "# Aven\n휴대폰 번호 암호화, 탈퇴 시 익명화\n",
+    }
+    text = summary.build_input(files, [("study/java/A.java", "HIGH", "SQL")])
+    assert "휴대폰" not in text and "루트 README 없음" in text  # 하위 폴더 README 는 쓰지 않는다
+    assert "study/java/A.java: 1건 — SQL" in text
+
+    class Model:
+        model_name = "m"
+
+        def complete_json(self, system, user):
+            return {
+                "summary": "추정: 학습용 정적 사이트",
+                "risk_areas": [
+                    {"path": "study/java/A.java", "reason": "SQL"},
+                    {"path": "study/python/viewer.html", "reason": "파일 이름이 예측 가능"},
+                    {"path": "study", "reason": "폴더"},
+                ],
+                "recommendations": ["x"],
+            }
+
+    out = summary.summarize(Model(), files, [("study/java/A.java", "HIGH", "SQL")])
+    assert [r["path"] for r in out["risk_areas"]] == ["study/java/A.java", "study"]  # 근거 없는 파일은 제거
