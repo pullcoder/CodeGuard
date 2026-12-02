@@ -226,8 +226,9 @@ def ai_step(provider: llm.Provider, files: dict[str, tuple[AnalysisFile, str]], 
             log.warning("AI 리뷰 실패 (%s): %s", r.rule_id, e)
             continue
         r.review = make_review(rv, provider.model_name)
-        if rv.false_positive_likely and rv.confidence in ("medium", "high"):
-            # AI 가 근거를 들어 오탐으로 판단하면 오탐으로 분류한다 (화면에서 'AI 판단'으로 표시, 사용자가 되돌릴 수 있음)
+        if llm.ai_may_dismiss(r.cwe, rv):
+            # AI 가 근거를 들어 오탐으로 판단하면 오탐으로 분류한다 (화면에서 'AI 판단'으로 표시, 사용자가 되돌릴 수 있음).
+            # 고위험 보안 결함은 열린 채로 두고 화면에 'AI 판단: 오탐 가능성' 의견만 보인다.
             r.triage, r.triage_by = "false_positive", "ai"
 
     extra: list[AnalysisResult] = []

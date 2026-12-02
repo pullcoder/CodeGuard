@@ -108,9 +108,19 @@ def test_ai_false_positive_judgement(client, user):
     llm.set_provider(JudgeLLM())
     p = new_project(client, "p", SRC)
     a, issues = analyze(client, p["id"], ai=True)
-    assert by_line(issues, 6)["triageBy"] == "ai" and by_line(issues, 10)["triageBy"] == "ai"
-    assert by_line(issues, 14)["triage"] == "open"
-    assert a["falsePositiveCount"] == 2
+    # 명령 실행·약한 해시는 고위험이라 AI 가 오탐이라 해도 열린 채로 두고 의견만 남긴다
+    for line in (6, 10):
+        assert by_line(issues, line)["triage"] == "open" and by_line(issues, line)["aiReview"]["falsePositiveLikely"]
+    assert by_line(issues, 14)["triage"] == "open" and not by_line(issues, 14)["aiReview"]["falsePositiveLikely"]
+    assert a["falsePositiveCount"] == 0
+
+
+def test_ai_may_dismiss_only_low_risk_findings():
+    fp = llm.Review("c", "i", "상수만 사용", "r", "high", None, True)
+    assert llm.ai_may_dismiss("CWE-396", fp) and llm.ai_may_dismiss(None, fp)
+    assert not llm.ai_may_dismiss("CWE-798", fp) and not llm.ai_may_dismiss("CWE-502", fp)
+    assert not llm.ai_may_dismiss("CWE-396", llm.Review("c", "i", "c", "r", "low", None, True))
+    assert not llm.ai_may_dismiss("CWE-396", llm.Review("c", "i", "c", "r", "high", None, False))
 
 
 def test_memory_skips_ai_review(client, user):

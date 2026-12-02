@@ -45,10 +45,11 @@ class OracleLLM:
         return {"cause": "c", "impact": "i", "condition": "c", "recommendation": "r", "confidence": "medium", "is_false_positive_likely": fp, "patch": None}
 
 
-def test_combined_removes_false_positives_and_adds_logic_findings():
+def test_combined_keeps_protected_findings_and_adds_logic_findings():
     meta, results = ev.evaluate(DATASET, ["semgrep", "llm", "combined"], OracleLLM())
     by = {r.mode: r for r in results}
-    assert by["combined"].fp < by["semgrep"].fp and by["combined"].negatives_flagged == 0
+    # 명령 실행(CWE-78)·약한 해시(CWE-327)는 AI 가 오탐이라 해도 지우지 않는다
+    assert by["combined"].fp == by["semgrep"].fp and by["combined"].negatives_flagged == by["semgrep"].negatives_flagged
     assert by["combined"].tp == by["semgrep"].tp + 2
     assert by["llm"].tp == 2
     md = ev.to_markdown(meta, results, "oracle")

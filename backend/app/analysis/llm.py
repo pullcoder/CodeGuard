@@ -150,6 +150,22 @@ class Review:
     false_positive_likely: bool = False
 
 
+# AI 가 오탐이라고 판단해도 자동으로 숨기지 않는 결함 종류 (판단은 리뷰에 의견으로만 남는다).
+# 놓치면 피해가 큰 보안 결함이다. holdout 반복 측정에서 7B 모델은 이 종류의 실제 결함(하드코딩된 비밀값,
+# pickle, MD5, localStorage 토큰)을 오탐으로 판단해 지웠고, 정작 안전한 유사 코드의 오탐은 줄이지 못했다.
+PROTECTED_CWES = frozenset(
+    {
+        "CWE-22", "CWE-78", "CWE-79", "CWE-89", "CWE-94", "CWE-95", "CWE-295", "CWE-327", "CWE-328", "CWE-330",
+        "CWE-502", "CWE-601", "CWE-611", "CWE-798", "CWE-862", "CWE-918", "CWE-922",
+    }
+)  # fmt: skip
+
+
+def ai_may_dismiss(cwe: str | None, review: Review) -> bool:
+    """AI 의 오탐 판단으로 정적 분석 결과를 자동으로 오탐 처리해도 되는지. 서비스와 실험이 같은 기준을 쓴다."""
+    return review.false_positive_likely and review.confidence in ("medium", "high") and cwe not in PROTECTED_CWES
+
+
 @dataclass
 class ExtraFinding:
     line_start: int

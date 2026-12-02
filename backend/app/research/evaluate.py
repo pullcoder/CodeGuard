@@ -138,8 +138,8 @@ def run_combined(provider: llm.Provider, files: dict[str, str], static: list[Fin
             lang = file_language(f.path)
             ctx = context.caller_context(index, f.path, f.line_start) if lang in CODE_LANGUAGES else ""
             rv = llm.review_issue(provider, content, f.path, f.line_start, f.line_end, f.rule, "", f.rule, ctx, lang)
-            if rv.false_positive_likely and rv.confidence in ("medium", "high"):
-                continue  # LLM 이 근거를 들어 오탐으로 판단한 정적 분석 결과는 제외 (서비스와 같은 기준)
+            if llm.ai_may_dismiss(f.cwe, rv):
+                continue  # LLM 이 근거를 들어 오탐으로 판단한 정적 분석 결과는 제외 (서비스와 같은 기준, 고위험 보안 결함은 유지)
         except llm.LLMError:
             pass  # 리뷰 실패 시 정적 분석 결과를 그대로 둔다
         kept.append(f)
