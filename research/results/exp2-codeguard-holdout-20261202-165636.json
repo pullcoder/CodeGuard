@@ -1,0 +1,134 @@
+[
+  {
+    "function": "find_books",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 9,
+    "tests_passed": 2,
+    "coverage": 100.0,
+    "mutants": 2,
+    "killed": 2,
+    "mutation_score": 1.0
+  },
+  {
+    "function": "find_by_isbn",
+    "path": "py/library/service.py",
+    "generated": false,
+    "tests_total": 0,
+    "tests_passed": 0,
+    "coverage": null,
+    "mutants": 0,
+    "killed": 0,
+    "mutation_score": null
+  },
+  {
+    "function": "delete_member",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 1,
+    "tests_passed": 0,
+    "coverage": 100.0,
+    "mutants": 0,
+    "killed": 0,
+    "mutation_score": null
+  },
+  {
+    "function": "overdue_days",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 9,
+    "tests_passed": 9,
+    "coverage": 100.0,
+    "mutants": 4,
+    "killed": 2,
+    "mutation_score": 0.5
+  },
+  {
+    "function": "member_name",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 8,
+    "tests_passed": 7,
+    "coverage": 100.0,
+    "mutants": 0,
+    "killed": 0,
+    "mutation_score": null
+  },
+  {
+    "function": "connect",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 8,
+    "tests_passed": 5,
+    "coverage": 100.0,
+    "mutants": 0,
+    "killed": 0,
+    "mutation_score": null
+  },
+  {
+    "function": "split_fee",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 8,
+    "tests_passed": 4,
+    "coverage": 100.0,
+    "mutants": 2,
+    "killed": 1,
+    "mutation_score": 0.5
+  },
+  {
+    "function": "vat",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 8,
+    "tests_passed": 6,
+    "coverage": 100.0,
+    "mutants": 2,
+    "killed": 2,
+    "mutation_score": 1.0
+  },
+  {
+    "function": "can_borrow",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 8,
+    "tests_passed": 8,
+    "coverage": 100.0,
+    "mutants": 2,
+    "killed": 1,
+    "mutation_score": 0.5
+  },
+  {
+    "function": "last_loans",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 8,
+    "tests_passed": 2,
+    "coverage": 100.0,
+    "mutants": 3,
+    "killed": 1,
+    "mutation_score": 0.333
+  },
+  {
+    "function": "cover_cache_key",
+    "path": "py/library/service.py",
+    "generated": false,
+    "tests_total": 0,
+    "tests_passed": 0,
+    "coverage": null,
+    "mutants": 0,
+    "killed": 0,
+    "mutation_score": null
+  },
+  {
+    "function": "password_digest",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 10,
+    "tests_passed": 3,
+    "coverage": 100.0,
+    "mutants": 0,
+    "killed": 0,
+    "mutation_score": null
+  }
+]

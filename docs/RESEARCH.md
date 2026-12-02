@@ -110,6 +110,20 @@ B·C는 실제 LLM으로 측정해 추가한다.
 - negative 오탐 5건: 캐시 키·ETag·파일 지문용 MD5 3건, 고정 명령 `shell=True`, 상수끼리 연결한 Java SQL
 - 정적 규칙만의 결과이므로 조정의 영향은 B·C(LLM 포함) 측정에서 확인한다. **이 결과를 보고 규칙을 고치지 않는다** (held-out 유지)
 
+### codeguard-holdout B·C 반복 측정 (qwen2.5-coder:7b, 3회 평균)
+
+| 측정 | 방식 | Precision | Recall | F1 | negative 오탐 |
+|---|---|---|---|---|---|
+| (가) 2026-12-01, held-out | A. Semgrep | 0.737 | 0.483 | 0.583 | 5 |
+| | B. LLM | 0.436 | 0.563 | 0.488 | 5 |
+| | C. Semgrep + LLM | 0.628 | 0.483 | 0.546 | 5.7 |
+| (나) 2026-12-02 UTC, 오탐 판단 범위 제한 후 | B. LLM | 0.473 | 0.586 | 0.523 | 5.3 |
+| | C. Semgrep + LLM | 0.620 | 0.598 | 0.608 | 8 |
+
+- (가)에서 AI 리뷰가 실제 결함을 오탐으로 판단해 지워 C 가 A 보다 낮았다. 그래서 고위험 보안 결함은 AI 판단으로 지우지 않도록 바꿨다(`docs/DECISIONS.md` 2026-12-03)
+- **(나)는 held-out 이 아니다.** (가)의 결과를 보고 조정했기 때문이다. 공정한 조정 후 평가에는 새 데이터셋이 필요하다
+- 회차별 수치와 해석: `docs/REPORT.md` 6.3
+
 ```bash
 docker compose run --rm -v ./research:/research worker python -m app.research.evaluate /research/datasets/codeguard-holdout --out /research/results --repeat 3
 ```

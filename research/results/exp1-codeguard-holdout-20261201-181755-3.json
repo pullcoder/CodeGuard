@@ -1,0 +1,793 @@
+{
+  "dataset": "codeguard-holdout",
+  "model": "qwen2.5-coder:7b",
+  "semgrep": "1.97.0",
+  "ruleset": "codeguard@2b96cc6e1fb5",
+  "results": [
+    {
+      "mode": "semgrep",
+      "seconds": 2.1,
+      "tp": 14,
+      "fp": 5,
+      "fn": 15,
+      "negatives_flagged": 5,
+      "matched_labels": [
+        4,
+        5,
+        6,
+        11,
+        12,
+        15,
+        16,
+        17,
+        18,
+        20,
+        21,
+        24,
+        27,
+        28
+      ],
+      "precision": 0.7368421052631579,
+      "recall": 0.4827586206896552,
+      "f1": 0.5833333333333334,
+      "findings": [
+        {
+          "path": "html/index.html",
+          "line_start": 6,
+          "line_end": 6,
+          "rule": "codeguard.html.external-script-no-sri",
+          "cwe": "CWE-353",
+          "source": "semgrep"
+        },
+        {
+          "path": "java/src/main/java/library/BookRepository.java",
+          "line_start": 18,
+          "line_end": 18,
+          "rule": "codeguard.java.sqli.string-query",
+          "cwe": "CWE-89",
+          "source": "semgrep"
+        },
+        {
+          "path": "java/src/main/java/library/BookRepository.java",
+          "line_start": 29,
+          "line_end": 29,
+          "rule": "codeguard.java.sqli.string-query",
+          "cwe": "CWE-89",
+          "source": "semgrep"
+        },
+        {
+          "path": "java/src/main/java/library/LoanController.java",
+          "line_start": 25,
+          "line_end": 25,
+          "rule": "codeguard.java.cmdi.runtime-exec",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 9,
+          "line_end": 9,
+          "rule": "codeguard.java.secrets.hardcoded",
+          "cwe": "CWE-798",
+          "source": "semgrep"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 24,
+          "line_end": 24,
+          "rule": "codeguard.java.crypto.weak-hash",
+          "cwe": "CWE-327",
+          "source": "semgrep"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 29,
+          "line_end": 29,
+          "rule": "codeguard.java.crypto.insecure-random",
+          "cwe": "CWE-330",
+          "source": "semgrep"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 5,
+          "line_end": 5,
+          "rule": "codeguard.js.xss.inner-html",
+          "cwe": "CWE-79",
+          "source": "semgrep"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 32,
+          "line_end": 32,
+          "rule": "codeguard.js.storage.token-in-localstorage",
+          "cwe": "CWE-922",
+          "source": "semgrep"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 9,
+          "line_end": 9,
+          "rule": "codeguard.js.sqli.string-query",
+          "cwe": "CWE-89",
+          "source": "semgrep"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 19,
+          "line_end": 19,
+          "rule": "codeguard.js.cmdi.child-process",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 23,
+          "line_end": 23,
+          "rule": "codeguard.js.crypto.weak-hash",
+          "cwe": "CWE-327",
+          "source": "semgrep"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 28,
+          "line_end": 28,
+          "rule": "codeguard.js.crypto.insecure-random",
+          "cwe": "CWE-330",
+          "source": "semgrep"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 55,
+          "line_end": 55,
+          "rule": "codeguard.python.crypto.weak-hash",
+          "cwe": "CWE-327",
+          "source": "semgrep"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 59,
+          "line_end": 59,
+          "rule": "codeguard.python.crypto.weak-hash",
+          "cwe": "CWE-327",
+          "source": "semgrep"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 63,
+          "line_end": 63,
+          "rule": "codeguard.python.deserialization.pickle",
+          "cwe": "CWE-502",
+          "source": "semgrep"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 67,
+          "line_end": 67,
+          "rule": "codeguard.python.cmdi.subprocess-shell-true",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 71,
+          "line_end": 71,
+          "rule": "codeguard.python.cmdi.subprocess-shell-true",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "py/library/settings.py",
+          "line_start": 3,
+          "line_end": 3,
+          "rule": "codeguard.python.secrets.hardcoded",
+          "cwe": "CWE-798",
+          "source": "semgrep"
+        }
+      ]
+    },
+    {
+      "mode": "llm",
+      "seconds": 64.5,
+      "tp": 17,
+      "fp": 22,
+      "fn": 12,
+      "negatives_flagged": 5,
+      "matched_labels": [
+        0,
+        1,
+        5,
+        6,
+        7,
+        8,
+        9,
+        11,
+        12,
+        16,
+        17,
+        18,
+        19,
+        20,
+        22,
+        24,
+        25
+      ],
+      "precision": 0.4358974358974359,
+      "recall": 0.5862068965517241,
+      "f1": 0.5,
+      "findings": [
+        {
+          "path": "java/src/main/java/library/BookRepository.java",
+          "line_start": 16,
+          "line_end": 18,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "java/src/main/java/library/BookRepository.java",
+          "line_start": 27,
+          "line_end": 29,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 11,
+          "line_end": 11,
+          "rule": "llm",
+          "cwe": "CWE-369",
+          "source": "llm"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 15,
+          "line_end": 15,
+          "rule": "llm",
+          "cwe": "CWE-369",
+          "source": "llm"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 24,
+          "line_end": 24,
+          "rule": "llm",
+          "cwe": "CWE-327",
+          "source": "llm"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 28,
+          "line_end": 28,
+          "rule": "llm",
+          "cwe": "CWE-327",
+          "source": "llm"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 33,
+          "line_end": 33,
+          "rule": "llm",
+          "cwe": "CWE-476",
+          "source": "llm"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 36,
+          "line_end": 36,
+          "rule": "llm",
+          "cwe": "CWE-798",
+          "source": "llm"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 3,
+          "line_end": 3,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 35,
+          "line_end": 35,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/db.js",
+          "line_start": 3,
+          "line_end": 3,
+          "rule": "llm",
+          "cwe": "CWE-798",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/db.js",
+          "line_start": 5,
+          "line_end": 5,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/db.js",
+          "line_start": 11,
+          "line_end": 11,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/db.js",
+          "line_start": 16,
+          "line_end": 16,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 8,
+          "line_end": 8,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 18,
+          "line_end": 18,
+          "rule": "llm",
+          "cwe": "CWE-78",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 22,
+          "line_end": 22,
+          "rule": "llm",
+          "cwe": "CWE-327",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 27,
+          "line_end": 27,
+          "rule": "llm",
+          "cwe": "CWE-330",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 33,
+          "line_end": 33,
+          "rule": "llm",
+          "cwe": "CWE-476",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/api.py",
+          "line_start": 22,
+          "line_end": 22,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/api.py",
+          "line_start": 26,
+          "line_end": 26,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 17,
+          "line_end": 17,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 23,
+          "line_end": 23,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 29,
+          "line_end": 29,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 62,
+          "line_end": 62,
+          "rule": "llm",
+          "cwe": "CWE-502",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 66,
+          "line_end": 66,
+          "rule": "llm",
+          "cwe": "CWE-78",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 71,
+          "line_end": 71,
+          "rule": "llm",
+          "cwe": "CWE-78",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 75,
+          "line_end": 75,
+          "rule": "llm",
+          "cwe": null,
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 34,
+          "line_end": 34,
+          "rule": "llm",
+          "cwe": "CWE-369",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 38,
+          "line_end": 38,
+          "rule": "llm",
+          "cwe": "CWE-369",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/settings.py",
+          "line_start": 3,
+          "line_end": 3,
+          "rule": "llm",
+          "cwe": "CWE-798",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "mode": "combined",
+      "seconds": 122.7,
+      "tp": 13,
+      "fp": 10,
+      "fn": 16,
+      "negatives_flagged": 6,
+      "matched_labels": [
+        0,
+        6,
+        8,
+        9,
+        10,
+        12,
+        16,
+        17,
+        18,
+        20,
+        22,
+        24,
+        27
+      ],
+      "precision": 0.5652173913043478,
+      "recall": 0.4482758620689655,
+      "f1": 0.4999999999999999,
+      "findings": [
+        {
+          "path": "java/src/main/java/library/BookRepository.java",
+          "line_start": 18,
+          "line_end": 18,
+          "rule": "codeguard.java.sqli.string-query",
+          "cwe": "CWE-89",
+          "source": "semgrep"
+        },
+        {
+          "path": "java/src/main/java/library/LoanController.java",
+          "line_start": 25,
+          "line_end": 25,
+          "rule": "codeguard.java.cmdi.runtime-exec",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 29,
+          "line_end": 29,
+          "rule": "codeguard.java.crypto.insecure-random",
+          "cwe": "CWE-330",
+          "source": "semgrep"
+        },
+        {
+          "path": "js/public/catalog.js",
+          "line_start": 5,
+          "line_end": 5,
+          "rule": "codeguard.js.xss.inner-html",
+          "cwe": "CWE-79",
+          "source": "semgrep"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 9,
+          "line_end": 9,
+          "rule": "codeguard.js.sqli.string-query",
+          "cwe": "CWE-89",
+          "source": "semgrep"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 19,
+          "line_end": 19,
+          "rule": "codeguard.js.cmdi.child-process",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 23,
+          "line_end": 23,
+          "rule": "codeguard.js.crypto.weak-hash",
+          "cwe": "CWE-327",
+          "source": "semgrep"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 28,
+          "line_end": 28,
+          "rule": "codeguard.js.crypto.insecure-random",
+          "cwe": "CWE-330",
+          "source": "semgrep"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 55,
+          "line_end": 55,
+          "rule": "codeguard.python.crypto.weak-hash",
+          "cwe": "CWE-327",
+          "source": "semgrep"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 67,
+          "line_end": 67,
+          "rule": "codeguard.python.cmdi.subprocess-shell-true",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 71,
+          "line_end": 71,
+          "rule": "codeguard.python.cmdi.subprocess-shell-true",
+          "cwe": "CWE-78",
+          "source": "semgrep"
+        },
+        {
+          "path": "java/src/main/java/library/BookRepository.java",
+          "line_start": 17,
+          "line_end": 18,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 12,
+          "line_end": 12,
+          "rule": "llm",
+          "cwe": "CWE-369",
+          "source": "llm"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 16,
+          "line_end": 16,
+          "rule": "llm",
+          "cwe": "CWE-369",
+          "source": "llm"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 28,
+          "line_end": 28,
+          "rule": "llm",
+          "cwe": "CWE-476",
+          "source": "llm"
+        },
+        {
+          "path": "java/src/main/java/library/LoanService.java",
+          "line_start": 36,
+          "line_end": 36,
+          "rule": "llm",
+          "cwe": "CWE-476",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 11,
+          "line_end": 11,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 14,
+          "line_end": 14,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 18,
+          "line_end": 18,
+          "rule": "llm",
+          "cwe": "CWE-78",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 22,
+          "line_end": 22,
+          "rule": "llm",
+          "cwe": "CWE-117",
+          "source": "llm"
+        },
+        {
+          "path": "js/server/loans.js",
+          "line_start": 27,
+          "line_end": 27,
+          "rule": "llm",
+          "cwe": "CWE-327",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/api.py",
+          "line_start": 22,
+          "line_end": 22,
+          "rule": "llm",
+          "cwe": "CWE-79",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/api.py",
+          "line_start": 27,
+          "line_end": 27,
+          "rule": "llm",
+          "cwe": "CWE-601",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/api.py",
+          "line_start": 11,
+          "line_end": 11,
+          "rule": "llm",
+          "cwe": "CWE-690",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/api.py",
+          "line_start": 16,
+          "line_end": 16,
+          "rule": "llm",
+          "cwe": "CWE-690",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/api.py",
+          "line_start": 32,
+          "line_end": 32,
+          "rule": "llm",
+          "cwe": "CWE-690",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 17,
+          "line_end": 17,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 23,
+          "line_end": 23,
+          "rule": "llm",
+          "cwe": "CWE-89",
+          "source": "llm"
+        },
+        {
+          "path": "py/library/service.py",
+          "line_start": 66,
+          "line_end": 66,
+          "rule": "llm",
+          "cwe": "CWE-78",
+          "source": "llm"
+        }
+      ]
+    }
+  ]
+}
