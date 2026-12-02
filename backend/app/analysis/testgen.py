@@ -45,6 +45,23 @@ class Target:
     framework: str = "pytest"  # pytest | jest
     import_line: str = ""  # Jest: 테스트에서 대상 함수를 가져오는 문장
     exported: str = ""  # Jest: export 된 이름
+    import_root: str = ""  # pytest: 모듈을 가져올 기준 폴더 (프로젝트 루트 기준, 빈 값이면 루트)
+
+
+def python_import(path: str, paths: set[str] | dict) -> tuple[str, str]:
+    """테스트에서 대상 파일을 가져올 (모듈 이름, 기준 폴더).
+    패키지(__init__.py 가 있는 폴더) 안의 파일은 가장 바깥 패키지의 부모 폴더를 기준으로 한다. 코드가 스스로를
+    가져오는 방식과 같고, 상위 폴더 이름이 설치된 모듈(예: `py`, `test`)과 겹쳐도 깨지지 않는다.
+    패키지가 아니면 프로젝트 루트 기준 경로 이름을 그대로 쓴다(네임스페이스 패키지)."""
+    parts = path.split("/")[:-1]
+    i = len(parts)
+    while i > 0 and "/".join(parts[:i]) + "/__init__.py" in paths:
+        i -= 1
+    if i == len(parts):
+        return context.module_name(path), ""
+    root = "/".join(parts[:i])
+    rel = path[len(root) + 1 :] if root else path
+    return context.module_name(rel), root
 
 
 JS_EXTENSIONS = (".js", ".mjs", ".cjs", ".ts")
@@ -208,7 +225,8 @@ def select_targets(index: context.ProjectIndex, issue_lines: dict[str, set[int]]
         if len(source) > 6000:
             continue
         hits = sum(1 for n in issue_lines.get(f.path, ()) if f.start <= n <= f.end)
-        cands.append((hits, cls is not None, f.end - f.start, Target(f.path, context.module_name(f.path), f, source, cls, ctx)))
+        module, root = python_import(f.path, index.files)
+        cands.append((hits, cls is not None, f.end - f.start, Target(f.path, module, f, source, cls, ctx, import_root=root)))
     # 이슈가 있는 것 → 함수 → 본문이 긴 것 순
     cands.sort(key=lambda c: (-c[0], c[1], -c[2], c[3].path, c[3].func.start))
     return [c[3] for c in cands[:limit]]
@@ -338,7 +356,9 @@ def run_tests(job_dir: Path, generated: list[Generated]) -> dict | None:
     for p in [job_dir, *job_dir.rglob("*")]:
         p.chmod(0o755 if p.is_dir() else 0o644)
     name = f"cg-test-{uuid.uuid4().hex[:12]}"
-    cmd = container_command(job_dir, name, s.testrunner_image, [], {"CG_TIMEOUT": str(max(30, s.testrunner_timeout - 20))})
+    roots = sorted({g.target.import_root for g in generated if g.target.import_root})
+    env = {"CG_TIMEOUT": str(max(30, s.testrunner_timeout - 20)), "CG_IMPORT_ROOTS": ":".join(roots)}
+    cmd = container_command(job_dir, name, s.testrunner_image, [], env)
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=s.testrunner_timeout, check=False)
     except subprocess.TimeoutExpired:

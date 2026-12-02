@@ -128,6 +128,16 @@ def run_jest(env: dict) -> tuple[list, dict, list, str]:
     return cases, coverage, stubs, log
 
 
+def import_roots() -> list[str]:
+    """패키지 기준 폴더(CG_IMPORT_ROOTS, 프로젝트 루트 기준 상대 경로). 소스 폴더 밖은 무시한다."""
+    out = []
+    for r in os.environ.get("CG_IMPORT_ROOTS", "").split(":"):
+        full = os.path.realpath(os.path.join(SRC, r)) if r else ""
+        if full and full.startswith(os.path.realpath(SRC) + os.sep) and os.path.isdir(full):
+            out.append(full)
+    return out
+
+
 def main() -> None:
     os.makedirs(TMP, exist_ok=True)
     names = os.listdir(TESTS)
@@ -135,7 +145,7 @@ def main() -> None:
     has_js = any(".test." in n for n in names)
     with open(f"{TMP}/cg_stub.py", "w") as fh:
         fh.write(STUB_PLUGIN)
-    paths = [SRC] + ([f"{SRC}/src"] if os.path.isdir(f"{SRC}/src") else []) + [TMP]
+    paths = [SRC] + ([f"{SRC}/src"] if os.path.isdir(f"{SRC}/src") else []) + import_roots() + [TMP]
     env = {
         "PATH": os.environ.get("PATH", ""),
         "HOME": "/tmp",

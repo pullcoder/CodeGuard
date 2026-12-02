@@ -179,6 +179,38 @@ def test_missing_dependencies_are_stubbed(client, user):
     assert "가짜 모듈" in case["output"] and "yaml" in case["output"] and "app.db" in case["output"]
 
 
+def test_python_import_uses_package_root():
+    paths = {
+        "py/library/__init__.py",
+        "py/library/calc.py",
+        "src/pkg/__init__.py",
+        "src/pkg/sub/__init__.py",
+        "src/pkg/sub/m.py",
+        "app/__init__.py",
+        "app/x.py",
+        "tools/run.py",
+    }
+    assert testgen.python_import("py/library/calc.py", paths) == ("library.calc", "py")
+    assert testgen.python_import("src/pkg/sub/m.py", paths) == ("pkg.sub.m", "src")
+    assert testgen.python_import("app/x.py", paths) == ("app.x", "")
+    assert testgen.python_import("tools/run.py", paths) == ("tools.run", "")  # 패키지가 아니면 경로 이름 그대로
+
+
+def test_package_under_installed_module_name_runs(client, user):
+    # 상위 폴더 이름 `py` 는 테스트 러너에 설치된 모듈과 겹친다. 패키지 기준으로 가져와야 실행된다
+    llm.set_provider(FakeTestLLM())
+    project = {
+        "py/library/__init__.py": "",
+        "py/library/calc.py": "def clamp(x, lo, hi):\n    if x < lo:\n        return lo\n    if x > hi:\n        return hi\n    return x\n",
+    }
+    p = new_project(client, "pyroot", project)
+    aid = client.post(f"/api/projects/{p['id']}/analyses", json={"aiReview": True, "generateTests": True}).json()["id"]
+    while worker.run_once():
+        pass
+    case = client.get(f"/api/analyses/{aid}/tests").json()["cases"][0]
+    assert case["status"] == "passed", case["output"]
+
+
 JS_PROJECT = {
     "lib/math.js": """const _ = require('lodash')
 
