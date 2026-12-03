@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = False  # 운영(HTTPS)에서는 반드시 true
     login_max_failures: int = 5
     login_lock_minutes: int = 10
-    consent_version: str = "2026-11"
+    consent_version: str = "2026-12"  # 개인정보 처리 안내·처리방침 버전
     # IP 단위 요청 제한
     login_ip_max_failures: int = 20  # 10분 동안
     register_ip_max: int = 10  # 1시간 동안

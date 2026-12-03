@@ -46,7 +46,7 @@ def test_register_rate_limited_per_ip(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "register_ip_max", 2)
     signup(client, "a1@test.dev")
     signup(client, "a2@test.dev")
-    r = client.post("/api/auth/register", json={"email": "a3@test.dev", "password": PASSWORD, "agreePrivacy": True})
+    r = client.post("/api/auth/register", json={"email": "a3@test.dev", "password": PASSWORD, "ageConfirmed": True})
     assert r.status_code == 429
 
 

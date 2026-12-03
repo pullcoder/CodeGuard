@@ -48,6 +48,16 @@ describe('인증', () => {
     await expectApiError(api.register('b@test.dev', 'short', true), 422)
     await expectApiError(api.register('c@test.dev', PW, false), 422)
   })
+  it('비밀번호 변경은 현재 비밀번호와 작성 규칙을 확인한다', async () => {
+    await signUp()
+    await expectApiError(api.changePassword('Wrong!pass1', 'Another#Pass9'), 401)
+    await expectApiError(api.changePassword(PW, 'short'), 422)
+    await expectApiError(api.changePassword(PW, PW), 422)
+    await api.changePassword(PW, 'Another#Pass9')
+    await api.logout()
+    await expectApiError(api.login('a@test.dev', PW), 401)
+    expect((await api.login('a@test.dev', 'Another#Pass9')).user.email).toBe('a@test.dev')
+  })
   it('토큰 없이는 401', async () => {
     await expectApiError(api.listProjects(), 401)
   })

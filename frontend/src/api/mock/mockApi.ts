@@ -399,11 +399,11 @@ function stripCommonRoot(map: Record<string, string>): Record<string, string> {
 }
 
 export const mockApi: ApiClient = {
-  async register(email, password, agreePrivacy) {
+  async register(email, password, ageConfirmed) {
     await delay()
     const e = validateEmail(email) ?? validatePassword(password, email)
     if (e) fail(422, 'VALIDATION', e)
-    if (!agreePrivacy) fail(422, 'CONSENT_REQUIRED', '개인정보 수집·이용에 동의해야 가입할 수 있습니다.')
+    if (!ageConfirmed) fail(422, 'AGE_REQUIRED', '만 14세 이상만 가입할 수 있습니다.')
     const normalized = email.trim().toLowerCase()
     if (db.users.some((u) => u.email === normalized)) fail(409, 'EMAIL_TAKEN', '이미 가입된 이메일입니다.')
     const user: StoredUser = { id: id('u'), email: normalized, createdAt: now(), passwordHash: await sha256(password) }
@@ -428,6 +428,17 @@ export const mockApi: ApiClient = {
   async logout() {
     await delay()
     mockSession.set(null)
+  },
+
+  async changePassword(currentPassword, newPassword) {
+    await delay()
+    const user = currentUser()
+    if (user.passwordHash !== (await sha256(currentPassword))) fail(401, 'INVALID_CREDENTIALS', '현재 비밀번호가 올바르지 않습니다.')
+    const e = validatePassword(newPassword, user.email)
+    if (e) fail(422, 'VALIDATION', e)
+    if (newPassword === currentPassword) fail(422, 'VALIDATION', '현재 비밀번호와 다른 비밀번호를 입력하세요.')
+    user.passwordHash = await sha256(newPassword)
+    save()
   },
 
   async deleteAccount(password) {

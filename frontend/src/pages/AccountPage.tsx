@@ -5,6 +5,79 @@ import { api } from '../api'
 import { useAuth } from '../auth/AuthContext'
 import { Button, Field, Panel } from '../components/ui'
 import { formatDateTime } from '../lib/format'
+import { validatePassword } from '../lib/validation'
+
+function ChangePassword({ email }: { email: string }) {
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [errors, setErrors] = useState<Record<string, string | null>>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const found = {
+      current: current ? null : '현재 비밀번호를 입력하세요.',
+      next: validatePassword(next, email) ?? (next === current ? '현재 비밀번호와 다른 비밀번호를 입력하세요.' : null),
+      confirm: confirm !== next ? '비밀번호가 일치하지 않습니다.' : null,
+    }
+    setErrors(found)
+    setDone(false)
+    setFormError(null)
+    if (Object.values(found).some(Boolean)) return
+    setBusy(true)
+    try {
+      await api.changePassword(current, next)
+      setCurrent('')
+      setNext('')
+      setConfirm('')
+      setDone(true)
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : '비밀번호 변경에 실패했습니다.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Panel>
+      <form onSubmit={submit} noValidate className="flex flex-col gap-4 p-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="m-0 text-base font-semibold">비밀번호 변경</h2>
+          <p className="m-0 text-muted">변경하면 이 기기를 제외한 모든 기기에서 로그아웃됩니다.</p>
+        </div>
+        <Field label="현재 비밀번호" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} error={errors.current} />
+        <Field
+          label="새 비밀번호"
+          type="password"
+          autoComplete="new-password"
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+          error={errors.next}
+          hint="예: 소문자+숫자+특수문자 8자 이상 (대문자는 선택). 2종류만 쓰면 10자 이상."
+        />
+        <Field label="새 비밀번호 확인" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errors.confirm} />
+        {formError && (
+          <p role="alert" className="m-0 bg-crit-bg px-2.5 py-2 text-crit">
+            {formError}
+          </p>
+        )}
+        {done && (
+          <p role="status" className="m-0 text-muted">
+            비밀번호를 변경했습니다. 다른 기기에서는 로그아웃되었습니다.
+          </p>
+        )}
+        <div>
+          <Button type="submit" disabled={busy}>
+            {busy ? '변경 중…' : '비밀번호 변경'}
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  )
+}
 
 export function AccountPage() {
   const { user, logout } = useAuth()
@@ -48,6 +121,8 @@ export function AccountPage() {
           </dd>
         </dl>
       </Panel>
+
+      {user && <ChangePassword email={user.email} />}
 
       <Panel>
         <form onSubmit={submit} noValidate className="flex flex-col gap-4 p-4">

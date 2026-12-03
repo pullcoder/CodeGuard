@@ -15,7 +15,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [agree, setAgree] = useState(false)
+  const [over14, setOver14] = useState(false)
   const [errors, setErrors] = useState<Record<string, string | null>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -43,11 +43,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       email: validateEmail(email),
       password: isRegister ? validatePassword(password, email) : password ? null : '비밀번호를 입력하세요.',
       confirm: isRegister && confirm !== password ? '비밀번호가 일치하지 않습니다.' : null,
-      agree: isRegister && !agree ? '개인정보 수집·이용에 동의해야 합니다.' : null,
+      over14: isRegister && !over14 ? '만 14세 이상만 가입할 수 있습니다.' : null,
     }
     setErrors(next)
     if (Object.values(next).some(Boolean)) return
-    run(() => (isRegister ? register(email, password, agree) : login(email, password)))
+    run(() => (isRegister ? register(email, password, over14) : login(email, password)))
   }
 
   function demo() {
@@ -87,7 +87,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             )}
             {isRegister && (
               <fieldset className="m-0 flex flex-col gap-2 border border-line p-3">
-                <legend className="px-1 text-xs font-semibold text-muted">개인정보 수집·이용 동의 (필수)</legend>
+                <legend className="px-1 text-xs font-semibold text-muted">개인정보 처리 안내</legend>
                 <dl className="m-0 grid grid-cols-[64px_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
                   <dt className="text-muted">항목</dt>
                   <dd className="m-0">이메일, 비밀번호(암호화 저장), 접속 기록(IP, 브라우저 정보)</dd>
@@ -97,19 +97,19 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                   <dd className="m-0">회원 탈퇴 시까지 (접속 기록은 관련 법령에 따른 기간)</dd>
                 </dl>
                 <p className="m-0 text-xs text-muted">
-                  동의하지 않을 수 있으며, 이 경우 가입할 수 없습니다. 자세한 내용은{' '}
+                  위 정보는 회원 서비스 제공(계약 이행)에 필요한 최소한의 정보로, 별도 동의 없이 처리합니다(개인정보 보호법 제15조 제1항 제4호). 자세한 내용은{' '}
                   <Link to="/privacy" target="_blank">
                     개인정보 처리방침
                   </Link>
                   을 확인하세요.
                 </p>
                 <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} aria-invalid={!!errors.agree} />
-                  위 내용에 동의합니다.
+                  <input type="checkbox" checked={over14} onChange={(e) => setOver14(e.target.checked)} aria-invalid={!!errors.over14} />
+                  만 14세 이상입니다. (필수)
                 </label>
-                {errors.agree && (
+                {errors.over14 && (
                   <span role="alert" className="text-xs text-crit">
-                    {errors.agree}
+                    {errors.over14}
                   </span>
                 )}
               </fieldset>

@@ -8,7 +8,7 @@ from ..config import get_settings
 from ..deps import SESSION_COOKIE, CurrentUser, Db, client_info
 from ..errors import ApiError
 from ..models import AuthEvent, User, UserSession
-from ..schemas import AuthResponse, DeleteAccountRequest, LoginRequest, RegisterRequest, UserOut
+from ..schemas import AuthResponse, ChangePasswordRequest, DeleteAccountRequest, LoginRequest, RegisterRequest, UserOut
 from ..security import (
     DUMMY_HASH,
     hash_password,
@@ -69,14 +69,15 @@ def register(body: RegisterRequest, request: Request, response: Response, db: Db
     err = validate_email(body.email) or validate_password(body.password, body.email)
     if err:
         raise ApiError(422, "VALIDATION", err)
-    if not body.agree_privacy:
-        raise ApiError(422, "CONSENT_REQUIRED", "개인정보 수집·이용에 동의해야 가입할 수 있습니다.")
+    if not body.age_confirmed:
+        # 만 14세 미만은 법정대리인 동의가 필요하다(개인정보 보호법 제22조의2). 이 서비스는 그 절차를 두지 않으므로 가입을 받지 않는다
+        raise ApiError(422, "AGE_REQUIRED", "만 14세 이상만 가입할 수 있습니다.")
     if recent_events(db, request, "register", 60) >= s.register_ip_max:
         raise RATE_LIMITED
     email = normalize_email(body.email)
     if db.scalar(select(User.id).where(User.email == email)):
         raise ApiError(409, "EMAIL_TAKEN", "이미 가입된 이메일입니다.")
-    user = User(email=email, password_hash=hash_password(body.password), consent_version=s.consent_version)
+    user = User(email=email, password_hash=hash_password(body.password), consent_version=s.consent_version, age_confirmed_at=datetime.now(UTC))
     db.add(user)
     try:
         db.flush()
@@ -142,6 +143,30 @@ def logout(request: Request, response: Response, db: Db) -> None:
 @router.get("/me")
 def me(user: CurrentUser) -> UserOut:
     return user_out(user)
+
+
+@router.post("/password", status_code=204)
+def change_password(body: ChangePasswordRequest, request: Request, response: Response, user: CurrentUser, db: Db) -> None:
+    """비밀번호 변경: 현재 비밀번호를 확인하고, 이 요청의 세션을 포함한 모든 세션을 끊은 뒤 새 세션을 연다."""
+    s = get_settings()
+    if recent_events(db, request, "password_change_failed", 10) >= s.login_max_failures:
+        raise RATE_LIMITED
+    if not verify_password(user.password_hash, body.current_password):
+        log_event(db, request, "password_change_failed", user)
+        db.commit()
+        raise ApiError(401, "INVALID_CREDENTIALS", "현재 비밀번호가 올바르지 않습니다.")
+    err = validate_password(body.new_password, user.email)
+    if err:
+        raise ApiError(422, "VALIDATION", err)
+    if body.new_password == body.current_password:
+        raise ApiError(422, "VALIDATION", "현재 비밀번호와 다른 비밀번호를 입력하세요.")
+    user.password_hash = hash_password(body.new_password)
+    user.password_changed_at = datetime.now(UTC)
+    # 비밀번호가 유출됐을 수 있으므로 다른 기기의 세션도 모두 끊는다
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    log_event(db, request, "password_changed", user)
+    start_session(db, response, user)
+    db.commit()
 
 
 @router.delete("/me", status_code=204)

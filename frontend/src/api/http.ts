@@ -35,10 +35,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 const enc = encodeURIComponent
 
 export const httpApi: ApiClient = {
-  register: (email, password, agreePrivacy) => request('POST', '/auth/register', { email, password, agreePrivacy }),
+  register: (email, password, ageConfirmed) => request('POST', '/auth/register', { email, password, ageConfirmed }),
   login: (email, password) => request('POST', '/auth/login', { email, password }),
   logout: () => request('POST', '/auth/logout'),
   deleteAccount: (password) => request('DELETE', '/auth/me', { password }),
+  changePassword: (currentPassword, newPassword) => request('POST', '/auth/password', { currentPassword, newPassword }),
   me: () => request('GET', '/auth/me'),
   meta: () => request('GET', '/meta'),
 

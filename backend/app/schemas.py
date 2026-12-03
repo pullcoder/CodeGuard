@@ -22,7 +22,12 @@ class Model(BaseModel):
 class RegisterRequest(Model):
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)
-    agree_privacy: bool = False
+    age_confirmed: bool = False  # 만 14세 이상 확인
+
+
+class ChangePasswordRequest(Model):
+    current_password: str = Field(max_length=128)
+    new_password: str = Field(max_length=128)
 
 
 class LoginRequest(Model):

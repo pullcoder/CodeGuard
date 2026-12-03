@@ -41,8 +41,12 @@ class User(Base):
     # Argon2id 해시 (salt 포함). 평문은 저장하지 않는다.
     password_hash: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = ts()
+    # 가입 시 보여 준 개인정보 처리 안내의 버전과 시각 (회원 정보는 계약 이행 근거로 처리하며 동의를 강제하지 않는다)
     consent_version: Mapped[str] = mapped_column(String(20))
     consent_at: Mapped[datetime] = ts()
+    # 만 14세 이상 확인 시각 (개인정보 보호법 제22조의2). 이 기능 이전 가입자는 비어 있다
+    age_confirmed_at: Mapped[datetime | None] = ts(nullable=True, default=False)
+    password_changed_at: Mapped[datetime | None] = ts(nullable=True, default=False)
     failed_login_count: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = ts(nullable=True, default=False)
     last_login_at: Mapped[datetime | None] = ts(nullable=True, default=False)

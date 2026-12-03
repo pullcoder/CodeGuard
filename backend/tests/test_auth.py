@@ -2,13 +2,14 @@ import pytest
 from sqlalchemy import select
 
 from app.db import SessionLocal
+from app.main import app
 from app.models import AuthEvent, User, UserSession
 
-from .conftest import PASSWORD, signup
+from .conftest import PASSWORD, Client, signup
 
 
 def test_register_sets_httponly_cookie_and_hashes_password(client):
-    r = client.post("/api/auth/register", json={"email": "A@Test.dev", "password": PASSWORD, "agreePrivacy": True})
+    r = client.post("/api/auth/register", json={"email": "A@Test.dev", "password": PASSWORD, "ageConfirmed": True})
     assert r.status_code == 201
     assert r.json()["user"]["email"] == "a@test.dev"
     cookie = r.headers["set-cookie"]
@@ -17,15 +18,46 @@ def test_register_sets_httponly_cookie_and_hashes_password(client):
         u = db.scalar(select(User))
         assert u.password_hash.startswith("$argon2id$")
         assert PASSWORD not in u.password_hash
-        assert u.consent_version
+        assert u.consent_version and u.age_confirmed_at is not None
         s = db.scalar(select(UserSession))
         token = cookie.split("cg_session=")[1].split(";")[0]
         assert s.token_hash != token and len(s.token_hash) == 64  # 토큰 원문은 저장하지 않는다
 
 
-def test_register_requires_consent(client):
+def test_register_requires_age_confirmation(client):
     r = client.post("/api/auth/register", json={"email": "a@test.dev", "password": PASSWORD})
-    assert r.status_code == 422 and r.json()["code"] == "CONSENT_REQUIRED"
+    assert r.status_code == 422 and r.json()["code"] == "AGE_REQUIRED"
+
+
+NEW_PASSWORD = "Another#Pass9"
+
+
+def test_change_password_revokes_other_sessions(client):
+    signup(client)
+    other = Client(app)
+    assert other.post("/api/auth/login", json={"email": "user@test.dev", "password": PASSWORD}).status_code == 200
+    r = client.post("/api/auth/password", json={"currentPassword": PASSWORD, "newPassword": NEW_PASSWORD})
+    assert r.status_code == 204 and "cg_session=" in r.headers["set-cookie"]
+    assert client.get("/api/auth/me").status_code == 200  # 변경한 기기는 새 세션으로 유지
+    assert other.get("/api/auth/me").status_code == 401  # 다른 기기의 세션은 끊긴다
+    client.post("/api/auth/logout")
+    assert client.post("/api/auth/login", json={"email": "user@test.dev", "password": PASSWORD}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "user@test.dev", "password": NEW_PASSWORD}).status_code == 200
+    with SessionLocal() as db:
+        assert db.scalar(select(User)).password_changed_at is not None
+        assert db.scalar(select(AuthEvent).where(AuthEvent.event == "password_changed"))
+
+
+def test_change_password_checks_current_and_policy(client):
+    signup(client)
+    r = client.post("/api/auth/password", json={"currentPassword": "Wrong#Pass9", "newPassword": NEW_PASSWORD})
+    assert r.status_code == 401
+    r = client.post("/api/auth/password", json={"currentPassword": PASSWORD, "newPassword": "abcd1234"})
+    assert r.status_code == 422
+    r = client.post("/api/auth/password", json={"currentPassword": PASSWORD, "newPassword": PASSWORD})
+    assert r.status_code == 422
+    client.post("/api/auth/logout")
+    assert client.post("/api/auth/password", json={"currentPassword": PASSWORD, "newPassword": NEW_PASSWORD}).status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -40,13 +72,13 @@ def test_register_requires_consent(client):
     ],
 )
 def test_password_policy(client, pw, ok):
-    r = client.post("/api/auth/register", json={"email": "user1234@test.dev", "password": pw, "agreePrivacy": True})
+    r = client.post("/api/auth/register", json={"email": "user1234@test.dev", "password": pw, "ageConfirmed": True})
     assert (r.status_code == 201) is ok, r.text
 
 
 def test_duplicate_email(client):
     signup(client)
-    r = client.post("/api/auth/register", json={"email": "USER@test.dev", "password": PASSWORD, "agreePrivacy": True})
+    r = client.post("/api/auth/register", json={"email": "USER@test.dev", "password": PASSWORD, "ageConfirmed": True})
     assert r.status_code == 409
 
 
@@ -98,7 +130,7 @@ def test_auth_events_are_logged(client):
 
 
 def test_csrf_header_required(client):
-    r = client.post("/api/auth/register", json={"email": "a@test.dev", "password": PASSWORD, "agreePrivacy": True}, headers={"X-Requested-With": ""})
+    r = client.post("/api/auth/register", json={"email": "a@test.dev", "password": PASSWORD, "ageConfirmed": True}, headers={"X-Requested-With": ""})
     assert r.status_code == 403 and r.json()["code"] == "CSRF"
 
 

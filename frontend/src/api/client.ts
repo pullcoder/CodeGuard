@@ -18,11 +18,14 @@ import type {
 /** 화면은 이 인터페이스에만 의존한다. Mock / HTTP 구현을 교체할 수 있다. */
 export interface ApiClient {
   /** 세션은 httpOnly 쿠키로 유지된다 (JS에서 토큰을 다루지 않음). */
-  register(email: string, password: string, agreePrivacy: boolean): Promise<AuthResponse>
+  /** ageConfirmed: 만 14세 이상 확인 (개인정보 보호법 제22조의2) */
+  register(email: string, password: string, ageConfirmed: boolean): Promise<AuthResponse>
   login(email: string, password: string): Promise<AuthResponse>
   logout(): Promise<void>
   /** 회원 탈퇴: 비밀번호 확인 후 계정과 모든 데이터를 삭제 */
   deleteAccount(password: string): Promise<void>
+  /** 비밀번호 변경: 성공하면 다른 기기의 세션이 모두 끊긴다 */
+  changePassword(currentPassword: string, newPassword: string): Promise<void>
   me(): Promise<User>
   meta(): Promise<Meta>
 

@@ -23,8 +23,10 @@ erDiagram
     uuid id PK
     varchar email UK
     varchar password_hash "Argon2id"
-    varchar consent_version
+    varchar consent_version "처리 안내 버전"
     timestamptz consent_at
+    timestamptz age_confirmed_at "만 14세 이상 확인"
+    timestamptz password_changed_at
     int failed_login_count
     timestamptz locked_until
   }

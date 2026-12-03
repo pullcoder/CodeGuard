@@ -68,7 +68,7 @@ def client() -> Client:
 
 
 def signup(c: Client, email: str = "user@test.dev") -> dict:
-    r = c.post("/api/auth/register", json={"email": email, "password": PASSWORD, "agreePrivacy": True})
+    r = c.post("/api/auth/register", json={"email": email, "password": PASSWORD, "ageConfirmed": True})
     assert r.status_code == 201, r.text
     return r.json()["user"]
 

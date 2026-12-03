@@ -22,24 +22,26 @@
 | 400 | 잘못된 파일·저장소 (`INVALID_FILE`, `INVALID_ZIP`, `NO_SOURCE`, `INVALID_REPO`, `CLONE_FAILED`) |
 | 401 | 인증 필요·실패 (`UNAUTHORIZED`, `INVALID_CREDENTIALS`) |
 | 403 | CSRF 헤더 누락 (`CSRF`) |
-| 429 | 로그인 실패 반복으로 잠김 (`ACCOUNT_LOCKED`), IP 단위 요청 초과 (`RATE_LIMITED`) |
+| 429 | 로그인 실패 반복으로 잠김 (`ACCOUNT_LOCKED`), IP 단위 요청 초과 (`RATE_LIMITED`, 비밀번호 변경 실패 반복 포함) |
 | 404 | 없음 **또는 다른 사용자의 리소스** (존재 여부를 노출하지 않음) |
 | 409 | 상태 충돌 (`EMAIL_TAKEN`, `NAME_TAKEN`, `NO_SOURCE`, `ALREADY_RUNNING`, `NOT_RUNNING`, `NO_PATCH`, `PATCH_CONFLICT`) |
-| 422 | 입력 검증 실패 (`VALIDATION`, `CONSENT_REQUIRED`) |
+| 422 | 입력 검증 실패 (`VALIDATION`, `AGE_REQUIRED`) |
 
 ## 인증
 
 | Method | Path | 요청 | 응답 |
 |---|---|---|---|
-| POST | `/auth/register` | `{ email, password, agreePrivacy: true }` | 201 `AuthResponse` + 쿠키 |
+| POST | `/auth/register` | `{ email, password, ageConfirmed: true }` | 201 `AuthResponse` + 쿠키 |
 | POST | `/auth/login` | `{ email, password }` | `AuthResponse` + 쿠키 |
 | POST | `/auth/logout` | — | 204 (서버 세션 삭제) |
+| POST | `/auth/password` | `{ currentPassword, newPassword }` | 204 + 새 쿠키 (다른 세션 모두 삭제) |
 | DELETE | `/auth/me` | `{ password }` | 204 (회원 탈퇴: 모든 데이터 삭제) |
 | GET | `/auth/me` | — | `User` |
 | GET | `/meta` | — | `{ aiAvailable, model, semgrep, ruleset, consentVersion, cveLookup }` (인증 불필요) |
 
 - 비밀번호: 영문 대·소문자·숫자·특수문자 중 3종류 이상 8자 이상 또는 2종류 이상 10자 이상, 이메일 아이디 포함 금지. Argon2id 해시 저장.
-- 개인정보 수집·이용 동의(`agreePrivacy`)가 없으면 422 `CONSENT_REQUIRED`.
+- 만 14세 이상 확인(`ageConfirmed`)이 없으면 422 `AGE_REQUIRED`. 회원 정보는 계약 이행 근거로 처리하므로 별도 수집·이용 동의는 받지 않고 가입 화면과 처리방침으로 알린다.
+- 비밀번호 변경: 현재 비밀번호가 틀리면 401, 새 비밀번호가 규칙에 맞지 않거나 현재와 같으면 422. 성공하면 이 요청의 세션을 포함한 모든 세션을 지우고 새 세션 쿠키를 준다.
 - 로그인 5회 실패 시 10분 잠금 (429). 실패 메시지는 계정 존재 여부와 무관하게 동일.
 - 자세한 내용: `docs/SECURITY.md`
 
