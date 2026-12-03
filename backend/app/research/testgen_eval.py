@@ -18,7 +18,7 @@ import copy
 import json
 import shutil
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -90,6 +90,8 @@ class FunctionResult:
     coverage: float | None = None
     mutants: int = 0
     killed: int = 0
+    test_code: str = ""  # 생성된 테스트 (실패 원인 판정용)
+    failures: list[dict] = field(default_factory=list)  # 원본에서 실패·오류가 난 테스트 {name, outcome, message}
 
     @property
     def mutation_score(self) -> float | None:
@@ -109,6 +111,15 @@ def _run(files: dict[str, str], gen: list[testgen.Generated]) -> dict | None:
         shutil.rmtree(job_dir, ignore_errors=True)
 
 
+def failures(result: dict | None) -> list[dict]:
+    """원본에서 통과하지 못한 테스트와 실패 메시지 (사람이 결함 검출 / 잘못된 테스트를 판정하는 근거)."""
+    if not result:
+        return []
+    if "error" in result:
+        return [{"name": "(실행 실패)", "outcome": "error", "message": result["error"]}]
+    return [{"name": c["name"], "outcome": c["outcome"], "message": c["message"].strip()[-1500:]} for c in result.get("cases", []) if c["outcome"] != "passed"]
+
+
 def evaluate(root: Path, provider: llm.Provider, max_functions: int, max_mutants: int) -> list[FunctionResult]:
     files, _ = load_dataset(root)
     index = context.build_index(files)
@@ -121,10 +132,12 @@ def evaluate(root: Path, provider: llm.Provider, max_functions: int, max_mutants
         results.append(fr)
         if g is None:
             continue
+        fr.test_code = g.code
         base = _run(files, [g])
         outcome, _ = testgen.outcomes(base, [g])
         o = outcome[g.file_name]
         fr.tests_total, fr.tests_passed, fr.coverage = o.total, o.passed, o.coverage
+        fr.failures = failures(base)
         if o.total == 0 or o.passed == 0:
             continue  # 원본에서 하나도 통과하지 못한 테스트는 변이 판정이 무의미
         for _desc, mutated in mutants(files[target.path], target.func.name, max_mutants):
@@ -167,7 +180,33 @@ def to_markdown(name: str, model: str, results: list[FunctionResult]) -> str:
         "> 원본에서 실패한 테스트는 함수 결함을 드러냈을 수도, 테스트가 틀렸을 수도 있다(데이터셋에는 일부러 넣은 결함이 있다). "
         "변이 점수는 원본에서 통과한 테스트만으로 계산한다.",
     ]
+    failed = [(r, f) for r in results for f in r.failures]
+    if failed:
+        lines += [
+            "",
+            "## 실패 테스트 판정",
+            "",
+            "판정 칸에 `결함 검출`(데이터셋에 넣은 결함을 드러냄) 또는 `잘못된 테스트`(기댓값·사용법 오류)를 적는다. "
+            "전체 메시지와 생성된 테스트 코드는 같은 이름의 .json 에 있다.",
+            "",
+            "| 함수 | 테스트 | 결과 | 메시지 | 판정 |",
+            "|---|---|---|---|---|",
+        ]
+        for r, f in failed:
+            lines.append(f"| `{r.function}` | `{f['name']}` | {f['outcome']} | {_cell(_key_line(f['message']))} | |")
     return "\n".join(lines) + "\n"
+
+
+def _key_line(message: str) -> str:
+    """pytest 메시지에서 판정에 가장 도움이 되는 줄: 첫 `E ` 줄(실패한 assert·예외), 없으면 첫 줄.
+    뒤쪽 `E ` 줄은 "Use -v to get more diff" 같은 부가 설명이다."""
+    rows = [x.strip() for x in message.splitlines() if x.strip()]
+    errs = [x[1:].strip() for x in rows if x.startswith("E ") and x[1:].strip()]
+    return (errs[0] if errs else rows[0] if rows else "")[:160]
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|").replace("`", "'")
 
 
 def main() -> None:

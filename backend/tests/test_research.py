@@ -85,6 +85,28 @@ def test_testgen_eval_mutation_score(tmp_path):
     assert res["is_pos"].mutants == 2 and res["is_pos"].killed == 1 and res["is_pos"].mutation_score == 0.5
     md = tg.to_markdown("t", "fake", list(res.values()))
     assert "변이 점수 2/3" in md
+    assert res["add"].test_code and res["add"].failures == [] and "실패 테스트 판정" not in md
+
+
+def test_testgen_eval_records_failures_for_judgement():
+    result = {
+        "cases": [
+            {"name": "test_ok", "outcome": "passed", "message": ""},
+            {
+                "name": "test_split",
+                "outcome": "failed",
+                "message": "def test_split():\n>   assert split_fee(10, 0) == 0\nE   ZeroDivisionError: division by zero\n",
+            },
+        ]
+    }
+    fs = tg.failures(result)
+    assert [f["name"] for f in fs] == ["test_split"]
+    assert tg.failures({"error": "테스트 러너를 실행하지 못했습니다."})[0]["outcome"] == "error"
+    diff = "def test_x():\n>       assert last([1, 2, 3], 1) == [3]\nE       assert [2, 3] == [3]\nE         Use -v to get more diff\n"
+    assert tg._key_line(diff) == "assert [2, 3] == [3]"
+    r = tg.FunctionResult("split_fee", "a.py", True, 2, 1, failures=fs)
+    md = tg.to_markdown("t", "fake", [r])
+    assert "## 실패 테스트 판정" in md and "| `split_fee` | `test_split` | failed | ZeroDivisionError: division by zero | |" in md
 
 
 WEB = Path(__file__).resolve().parents[2] / "research" / "datasets" / "codeguard-mini-web"

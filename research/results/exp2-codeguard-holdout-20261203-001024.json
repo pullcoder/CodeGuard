@@ -1,0 +1,291 @@
+[
+  {
+    "function": "find_books",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 10,
+    "tests_passed": 8,
+    "coverage": 100.0,
+    "mutants": 2,
+    "killed": 2,
+    "test_code": "from library.service import find_books\nimport pytest\nfrom unittest.mock import Mock\n\n# 정상 입력 테스트\ndef test_find_books_normal_input(monkeypatch):\n    conn = Mock()\n    cur = Mock()\n    conn.cursor.return_value = cur\n    cur.fetchall.return_value = [{'id': 1, 'title': 'Python Programming', 'author': 'John Doe'}]\n    keyword = 'Python'\n    monkeypatch.setattr('library.service.find_books', find_books)\n    result = find_books(conn, keyword)\n    assert result == [{'id': 1, 'title': 'Python Programming', 'author': 'John Doe'}]\n\n# 경계값 테스트: 빈 문자열 키워드\ndef test_find_books_boundary_empty_string(monkeypatch):\n    conn = Mock()\n    cur = Mock()\n    conn.cursor.return_value = cur\n    cur.fetchall.return_value = []\n    keyword = ''\n    monkeypatch.setattr('library.service.find_books', find_books)\n    result = find_books(conn, keyword)\n    assert result == []\n\n# 경계값 테스트: None 키워드\ndef test_find_books_boundary_none(monkeypatch):\n    conn = Mock()\n    cur = Mock()\n    conn.cursor.return_value = cur\n    cur.fetchall.return_value = []\n    keyword = None\n    monkeypatch.setattr('library.service.find_books', find_books)\n    result = find_books(conn, keyword)\n    assert result == []\n\n# 예외 상황 테스트: conn이 None인 경우\ndef test_find_books_exception_conn_none(monkeypatch):\n    conn = None\n    keyword = 'Python'\n    with pytest.raises(TypeError):\n        find_books(conn, keyword)\n\n# 예외 상황 테스트: conn의 cursor 메서드가 오류를 발생시킬 경우\ndef test_find_books_exception_cursor_error(monkeypatch):\n    conn = Mock()\n    conn.cursor.side_effect = Exception('Cursor error')\n    keyword = 'Python'\n    with pytest.raises(Exception):\n        find_books(conn, keyword)\n\n# 예외 상황 테스트: cur.fetchall 메서드가 오류를 발생시킬 경우\ndef test_find_books_exception_fetchall_error(monkeypatch):\n    conn = Mock()\n    cur = Mock()\n    conn.cursor.return_value = cur\n    cur.fetchall.side_effect = Exception('Fetchall error')\n    keyword = 'Python'\n    with pytest.raises(Exception):\n        find_books(conn, keyword)\n\n# 예외 상황 테스트: SQL Injection 테스트\ndef test_find_books_exception_sql_injection(monkeypatch):\n    conn = Mock()\n    cur = Mock()\n    conn.cursor.return_value = cur\n    cur.fetchall.return_value = [{'id': 1, 'title': 'Python Programming', 'author': 'John Doe'}]\n    keyword = \"'; DROP TABLE books; --\"\n    monkeypatch.setattr('library.service.find_books', find_books)\n    result = find_books(conn, keyword)\n    assert result == [{'id': 1, 'title': 'Python Programming', 'author': 'John Doe'}]\n\n# 예외 상황 테스트: SQL Injection 테스트 (공격적 키워드)\ndef test_find_books_exception_sql_injection_attack(monkeypatch):\n    conn = Mock()\n    cur = Mock()\n    conn.cursor.return_value = cur\n    cur.fetchall.return_value = [{'id': 1, 'title': 'Python Programming', 'author': 'John Doe'}]\n    keyword = \"'; DROP TABLE books; --\"\n    monkeypatch.setattr('library.service.find_books', find_books)\n    result = find_books(conn, keyword)\n    assert result == [{'id': 1, 'title': 'Python Programming', 'author': 'John Doe'}]\n\n# 예외 상황 테스트: SQL Injection 테스트 (공격적 키워드)\ndef test_find_books_exception_sql_injection_attack2(monkeypatch):\n    conn = Mock()\n    cur = Mock()\n    conn.cursor.return_value = cur\n    cur.fetchall.return_value = [{'id': 1, 'title': 'Python Programming', 'author': 'John Doe'}]\n    keyword = \"'; DROP TABLE books; --\"\n    monkeypatch.setattr('library.service.find_books', find_books)\n    result = find_books(conn, keyword)\n    assert result == [{'id': 1, 'title': 'Python Programming', 'author': 'John Doe'}]\n\n# 예외 상황 테스트: SQL Injection 테스트 (공격적 키워드)\ndef test_find_books_exception_sql_injection_attack3(monkeypatch):\n    conn = Mock()\n    cur = Mock()\n    conn.cursor.return_value = cur\n    cur.fetchall.return_value = [{'id': 1, 'title': 'Python Programming', 'author': 'John Doe'}]\n    keyword = \"'; DROP TABLE books; --\"\n    monkeypatch.setattr('library.service.find_books', find_books)\n    result = find_books(conn, keyword)\n    assert result == [{'id': 1, 'title': 'Python Programming', 'author': 'John Doe'}]\n",
+    "failures": [
+      {
+        "name": "test_find_books_boundary_none",
+        "outcome": "failed",
+        "message": "TypeError: can only concatenate str (not \"NoneType\") to str\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7de6a4db1430>\n\n    def test_find_books_boundary_none(monkeypatch):\n        conn = Mock()\n        cur = Mock()\n        conn.cursor.return_value = cur\n        cur.fetchall.return_value = []\n        keyword = None\n        monkeypatch.setattr('library.service.find_books', find_books)\n>       result = find_books(conn, keyword)\n\n/job/tests/test_cg_1.py:35: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nconn = <Mock id='138429563101136'>, keyword = None\n\n    def find_books(conn, keyword):\n        cur = conn.cursor()\n>       cur.execute(\"SELECT * FROM books WHERE title LIKE '%\" + keyword + \"%'\")\nE       TypeError: can only concatenate str (not \"NoneType\") to str\n\n/job/src/py/library/service.py:17: TypeError"
+      },
+      {
+        "name": "test_find_books_exception_conn_none",
+        "outcome": "failed",
+        "message": "AttributeError: 'NoneType' object has no attribute 'cursor'\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7de6a4db1f70>\n\n    def test_find_books_exception_conn_none(monkeypatch):\n        conn = None\n        keyword = 'Python'\n        with pytest.raises(TypeError):\n>           find_books(conn, keyword)\n\n/job/tests/test_cg_1.py:43: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nconn = None, keyword = 'Python'\n\n    def find_books(conn, keyword):\n>       cur = conn.cursor()\nE       AttributeError: 'NoneType' object has no attribute 'cursor'\n\n/job/src/py/library/service.py:16: AttributeError"
+      }
+    ],
+    "mutation_score": 1.0
+  },
+  {
+    "function": "find_by_isbn",
+    "path": "py/library/service.py",
+    "generated": false,
+    "tests_total": 0,
+    "tests_passed": 0,
+    "coverage": null,
+    "mutants": 0,
+    "killed": 0,
+    "test_code": "",
+    "failures": [],
+    "mutation_score": null
+  },
+  {
+    "function": "delete_member",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 1,
+    "tests_passed": 0,
+    "coverage": 100.0,
+    "mutants": 0,
+    "killed": 0,
+    "test_code": "from library.service import delete_member\nimport pytest\nfrom unittest.mock import patch\n\n@patch('library.service.connect')\ndef test_delete_member(mock_connect):\n    # 정상 입력 테스트\n    delete_member(1)\n    mock_connect.return_value.execute.assert_called_once_with('DELETE FROM members WHERE id = ?', (1,))\n    mock_connect.return_value.commit.assert_called_once()\n\n    # 경계값 테스트\n    delete_member(0)\n    mock_connect.return_value.execute.assert_called_once_with('DELETE FROM members WHERE id = ?', (0,))\n    mock_connect.return_value.commit.assert_called_once()\n\n    # 예외 상황 테스트\n    mock_connect.return_value.execute.side_effect = Exception('Database error')\n    with pytest.raises(Exception) as exc_info:\n        delete_member(1)\n    assert str(exc_info.value) == 'Database error'\n\n    # None 입력 테스트\n    with pytest.raises(TypeError) as exc_info:\n        delete_member(None)\n    assert str(exc_info.value) == 'None is not an integer'\n\n    # 문자열 입력 테스트\n    with pytest.raises(TypeError) as exc_info:\n        delete_member('1')\n    assert str(exc_info.value) == '1 is not an integer'\n\n    # 음수 입력 테스트\n    with pytest.raises(ValueError) as exc_info:\n        delete_member(-1)\n    assert str(exc_info.value) == '-1 is not a valid member ID'\n\n    # None 반환 테스트\n    mock_connect.return_value.execute.return_value = None\n    with pytest.raises(ValueError) as exc_info:\n        delete_member(1)\n    assert str(exc_info.value) == 'No member found with ID 1'\n\n    # 여러 번 호출 테스트\n    delete_member(1)\n    delete_member(2)\n    mock_connect.return_value.execute.assert_has_calls([\n        mock.call('DELETE FROM members WHERE id = ?', (1,)),\n        mock.call('DELETE FROM members WHERE id = ?', (2,))\n    ])\n    mock_connect.return_value.commit.assert_called_once()\n\n    # 빈 문자열 입력 테스트\n    with pytest.raises(ValueError) as exc_info:\n        delete_member('')\n    assert str(exc_info.value) == 'Empty string is not a valid member ID'\n",
+    "failures": [
+      {
+        "name": "test_delete_member",
+        "outcome": "failed",
+        "message": "테스트\n        delete_member(1)\n        mock_connect.return_value.execute.assert_called_once_with('DELETE FROM members WHERE id = ?', (1,))\n        mock_connect.return_value.commit.assert_called_once()\n    \n        # 경계값 테스트\n        delete_member(0)\n>       mock_connect.return_value.execute.assert_called_once_with('DELETE FROM members WHERE id = ?', (0,))\n\n/job/tests/test_cg_3.py:14: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <MagicMock name='connect().execute' id='137231314488496'>\nargs = ('DELETE FROM members WHERE id = ?', (0,)), kwargs = {}\nmsg = \"Expected 'execute' to be called once. Called 2 times.\\nCalls: [call('DELETE FROM members WHERE id = ?', (1,)),\\n call('DELETE FROM members WHERE id = ?', (0,))].\"\n\n    def assert_called_once_with(self, /, *args, **kwargs):\n        \"\"\"assert that the mock was called exactly once and that that call was\n        with the specified arguments.\"\"\"\n        if not self.call_count == 1:\n            msg = (\"Expected '%s' to be called once. Called %s times.%s\"\n                   % (self._mock_name or 'mock',\n                      self.call_count,\n                      self._calls_repr()))\n>           raise AssertionError(msg)\nE           AssertionError: Expected 'execute' to be called once. Called 2 times.\nE           Calls: [call('DELETE FROM members WHERE id = ?', (1,)),\nE            call('DELETE FROM members WHERE id = ?', (0,))].\n\n/usr/local/lib/python3.12/unittest/mock.py:960: AssertionError"
+      }
+    ],
+    "mutation_score": null
+  },
+  {
+    "function": "overdue_days",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 9,
+    "tests_passed": 9,
+    "coverage": 100.0,
+    "mutants": 4,
+    "killed": 2,
+    "test_code": "from library.service import overdue_days\nimport pytest\nfrom datetime import date\n\n# 정상 입력 테스트\ndef test_overdue_days_normal():\n    assert overdue_days(date(2023, 10, 1), date(2023, 10, 10)) == 9\n\n# 경계값 테스트 (반환일이 도서관에서 도서를 빌린 날짜와 동일한 경우)\ndef test_overdue_days_boundary():\n    assert overdue_days(date(2023, 10, 1), date(2023, 10, 1)) == 0\n\n# 예외 상황 테스트 (반환일이 도서관에서 도서를 빌린 날짜보다 이전인 경우)\ndef test_overdue_days_exception():\n    assert overdue_days(date(2023, 10, 10), date(2023, 10, 1)) == 0\n\n# 정상 입력 테스트 (반환일이 도서관에서 도서를 빌린 날짜보다 이전인 경우)\ndef test_overdue_days_negative_days():\n    assert overdue_days(date(2023, 10, 1), date(2023, 9, 1)) == 0\n\n# 경계값 테스트 (반환일이 도서관에서 도서를 빌린 날짜와 동일한 경우)\ndef test_overdue_days_boundary_negative_days():\n    assert overdue_days(date(2023, 10, 1), date(2023, 10, 1)) == 0\n\n# 예외 상황 테스트 (반환일이 도서관에서 도서를 빌린 날짜보다 이전인 경우)\ndef test_overdue_days_exception_negative_days():\n    assert overdue_days(date(2023, 10, 10), date(2023, 10, 1)) == 0\n\n# 정상 입력 테스트 (반환일이 도서관에서 도서를 빌린 날짜보다 이전인 경우)\ndef test_overdue_days_negative_days_boundary():\n    assert overdue_days(date(2023, 10, 1), date(2023, 9, 1)) == 0\n\n# 경계값 테스트 (반환일이 도서관에서 도서를 빌린 날짜와 동일한 경우)\ndef test_overdue_days_boundary_negative_days_boundary():\n    assert overdue_days(date(2023, 10, 1), date(2023, 10, 1)) == 0\n\n# 예외 상황 테스트 (반환일이 도서관에서 도서를 빌린 날짜보다 이전인 경우)\ndef test_overdue_days_exception_negative_days_boundary():\n    assert overdue_days(date(2023, 10, 10), date(2023, 10, 1)) == 0\n",
+    "failures": [],
+    "mutation_score": 0.5
+  },
+  {
+    "function": "member_name",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 8,
+    "tests_passed": 3,
+    "coverage": 100.0,
+    "mutants": 0,
+    "killed": 0,
+    "test_code": "from library.service import member_name\n\nimport pytest\n\n# 정상 입력 테스트\ndef test_member_name_normal_input(monkeypatch):\n    members = {1: {'name': 'John Doe'}}\n    monkeypatch.setitem(members, 1, {'name': 'John Doe'})\n    assert member_name(members, 1) == 'John Doe'\n\n# 경계값 테스트\ndef test_member_name_boundary_value(monkeypatch):\n    members = {1: {'name': 'John Doe'}}\n    monkeypatch.setitem(members, 1, {'name': 'John Doe'})\n    assert member_name(members, 1) == 'John Doe'\n\n# 예외 상황 테스트\ndef test_member_name_key_error(monkeypatch):\n    members = {}\n    monkeypatch.setitem(members, 1, {})\n    with pytest.raises(KeyError):\n        member_name(members, 1)\n\n# 예외 상황 테스트\ndef test_member_name_value_error(monkeypatch):\n    members = {1: {'name': 'John Doe'}}\n    monkeypatch.setitem(members, 1, {'name': None})\n    with pytest.raises(ValueError):\n        member_name(members, 1)\n\n# 예외 상황 테스트\ndef test_member_name_type_error(monkeypatch):\n    members = {1: {'name': 'John Doe'}}\n    monkeypatch.setitem(members, 1, {'name': 123})\n    with pytest.raises(TypeError):\n        member_name(members, 1)\n\n# 예외 상황 테스트\ndef test_member_name_empty_string(monkeypatch):\n    members = {1: {'name': 'John Doe'}}\n    monkeypatch.setitem(members, 1, {'name': ''})\n    with pytest.raises(ValueError):\n        member_name(members, 1)\n\n# 예외 상황 테스트\ndef test_member_name_whitespace_string(monkeypatch):\n    members = {1: {'name': 'John Doe'}}\n    monkeypatch.setitem(members, 1, {'name': ' '})\n    with pytest.raises(ValueError):\n        member_name(members, 1)\n\n# 예외 상황 테스트\ndef test_member_name_non_string_value(monkeypatch):\n    members = {1: {'name': 'John Doe'}}\n    monkeypatch.setitem(members, 1, {'name': 123})\n    with pytest.raises(TypeError):\n        member_name(members, 1)\n",
+    "failures": [
+      {
+        "name": "test_member_name_value_error",
+        "outcome": "failed",
+        "message": "AttributeError: 'NoneType' object has no attribute 'strip'\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72fbdf888a70>\n\n    def test_member_name_value_error(monkeypatch):\n        members = {1: {'name': 'John Doe'}}\n        monkeypatch.setitem(members, 1, {'name': None})\n        with pytest.raises(ValueError):\n>           member_name(members, 1)\n\n/job/tests/test_cg_5.py:29: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nmembers = {1: {'name': None}}, member_id = 1\n\n    def member_name(members, member_id):\n        m = members.get(member_id)\n>       return m[\"name\"].strip()\nE       AttributeError: 'NoneType' object has no attribute 'strip'\n\n/job/src/py/library/service.py:76: AttributeError"
+      },
+      {
+        "name": "test_member_name_type_error",
+        "outcome": "failed",
+        "message": "AttributeError: 'int' object has no attribute 'strip'\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72fbdf889490>\n\n    def test_member_name_type_error(monkeypatch):\n        members = {1: {'name': 'John Doe'}}\n        monkeypatch.setitem(members, 1, {'name': 123})\n        with pytest.raises(TypeError):\n>           member_name(members, 1)\n\n/job/tests/test_cg_5.py:36: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nmembers = {1: {'name': 123}}, member_id = 1\n\n    def member_name(members, member_id):\n        m = members.get(member_id)\n>       return m[\"name\"].strip()\nE       AttributeError: 'int' object has no attribute 'strip'\n\n/job/src/py/library/service.py:76: AttributeError"
+      },
+      {
+        "name": "test_member_name_empty_string",
+        "outcome": "failed",
+        "message": "Failed: DID NOT RAISE <class 'ValueError'>\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72fbdf88d880>\n\n    def test_member_name_empty_string(monkeypatch):\n        members = {1: {'name': 'John Doe'}}\n        monkeypatch.setitem(members, 1, {'name': ''})\n>       with pytest.raises(ValueError):\nE       Failed: DID NOT RAISE <class 'ValueError'>\n\n/job/tests/test_cg_5.py:42: Failed"
+      },
+      {
+        "name": "test_member_name_whitespace_string",
+        "outcome": "failed",
+        "message": "Failed: DID NOT RAISE <class 'ValueError'>\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72fbdf891c70>\n\n    def test_member_name_whitespace_string(monkeypatch):\n        members = {1: {'name': 'John Doe'}}\n        monkeypatch.setitem(members, 1, {'name': ' '})\n>       with pytest.raises(ValueError):\nE       Failed: DID NOT RAISE <class 'ValueError'>\n\n/job/tests/test_cg_5.py:49: Failed"
+      },
+      {
+        "name": "test_member_name_non_string_value",
+        "outcome": "failed",
+        "message": "AttributeError: 'int' object has no attribute 'strip'\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72fbdf890860>\n\n    def test_member_name_non_string_value(monkeypatch):\n        members = {1: {'name': 'John Doe'}}\n        monkeypatch.setitem(members, 1, {'name': 123})\n        with pytest.raises(TypeError):\n>           member_name(members, 1)\n\n/job/tests/test_cg_5.py:57: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nmembers = {1: {'name': 123}}, member_id = 1\n\n    def member_name(members, member_id):\n        m = members.get(member_id)\n>       return m[\"name\"].strip()\nE       AttributeError: 'int' object has no attribute 'strip'\n\n/job/src/py/library/service.py:76: AttributeError"
+      }
+    ],
+    "mutation_score": null
+  },
+  {
+    "function": "connect",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 8,
+    "tests_passed": 5,
+    "coverage": 100.0,
+    "mutants": 0,
+    "killed": 0,
+    "test_code": "from library.service import connect\nimport pytest\nfrom unittest.mock import patch\n\nDB = 'test.db'\n\n@patch('library.service.DB', new=DB)\ndef test_connect_normal(monkeypatch):\n    conn = connect()\n    assert conn is not None\n    conn.close()\n\n@patch('library.service.DB', new=DB)\ndef test_connect_boundary(monkeypatch):\n    conn = connect()\n    assert conn is not None\n    conn.close()\n\n@patch('library.service.DB', new=DB)\ndef test_connect_exception(monkeypatch):\n    with pytest.raises(Exception):\n        connect()\n\n@patch('library.service.DB', new=DB)\ndef test_connect_empty_string(monkeypatch):\n    monkeypatch.setattr('library.service.DB', '')\n    with pytest.raises(Exception):\n        connect()\n\n@patch('library.service.DB', new=DB)\ndef test_connect_none(monkeypatch):\n    monkeypatch.setattr('library.service.DB', None)\n    with pytest.raises(Exception):\n        connect()\n\n@patch('library.service.DB', new=DB)\ndef test_connect_non_string(monkeypatch):\n    monkeypatch.setattr('library.service.DB', 123)\n    with pytest.raises(Exception):\n        connect()\n\n@patch('library.service.DB', new=DB)\ndef test_connect_long_string(monkeypatch):\n    monkeypatch.setattr('library.service.DB', 'a' * 1000)\n    with pytest.raises(Exception):\n        connect()\n\n@patch('library.service.DB', new=DB)\ndef test_connect_short_string(monkeypatch):\n    monkeypatch.setattr('library.service.DB', 'a' * 1)\n    with pytest.raises(Exception):\n        connect()\n",
+    "failures": [
+      {
+        "name": "test_connect_exception",
+        "outcome": "failed",
+        "message": "Failed: DID NOT RAISE <class 'Exception'>\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ef7e1720c80>\n\n    @patch('library.service.DB', new=DB)\n    def test_connect_exception(monkeypatch):\n>       with pytest.raises(Exception):\nE       Failed: DID NOT RAISE <class 'Exception'>\n\n/job/tests/test_cg_6.py:21: Failed"
+      },
+      {
+        "name": "test_connect_empty_string",
+        "outcome": "failed",
+        "message": "Failed: DID NOT RAISE <class 'Exception'>\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ef7e1721340>\n\n    @patch('library.service.DB', new=DB)\n    def test_connect_empty_string(monkeypatch):\n        monkeypatch.setattr('library.service.DB', '')\n>       with pytest.raises(Exception):\nE       Failed: DID NOT RAISE <class 'Exception'>\n\n/job/tests/test_cg_6.py:27: Failed"
+      },
+      {
+        "name": "test_connect_short_string",
+        "outcome": "failed",
+        "message": "Failed: DID NOT RAISE <class 'Exception'>\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ef7e1724f20>\n\n    @patch('library.service.DB', new=DB)\n    def test_connect_short_string(monkeypatch):\n        monkeypatch.setattr('library.service.DB', 'a' * 1)\n>       with pytest.raises(Exception):\nE       Failed: DID NOT RAISE <class 'Exception'>\n\n/job/tests/test_cg_6.py:51: Failed"
+      }
+    ],
+    "mutation_score": null
+  },
+  {
+    "function": "split_fee",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 9,
+    "tests_passed": 4,
+    "coverage": 100.0,
+    "mutants": 2,
+    "killed": 1,
+    "test_code": "from library.service import split_fee\n\nimport pytest\n\n# 정상 입력 테스트\ndef test_split_fee_normal():\n    assert split_fee(100, 2) == 50.00\n\n# 경계값 테스트\ndef test_split_fee_boundary():\n    assert split_fee(100, 1) == 100.00\n    assert split_fee(100, 10) == 10.00\n\n# 예외 상황 테스트\ndef test_split_fee_zero_members():\n    with pytest.raises(ZeroDivisionError):\n        split_fee(100, 0)\n\n# 예외 상황 테스트\ndef test_split_fee_negative_members():\n    with pytest.raises(ValueError):\n        split_fee(100, -1)\n\n# 예외 상황 테스트\ndef test_split_fee_negative_fee():\n    with pytest.raises(ValueError):\n        split_fee(-100, 2)\n\n# 예외 상황 테스트\ndef test_split_fee_non_integer_members():\n    with pytest.raises(TypeError):\n        split_fee(100, 2.5)\n\n# 예외 상황 테스트\ndef test_split_fee_non_integer_fee():\n    with pytest.raises(TypeError):\n        split_fee(100.5, 2)\n\n# 예외 상황 테스트\ndef test_split_fee_large_fee():\n    assert split_fee(1000000000000000000, 1000000000000000000) == 1000000000000000000.00\n\n# 예외 상황 테스트\ndef test_split_fee_small_fee():\n    assert split_fee(0.01, 100) == 0.00\n",
+    "failures": [
+      {
+        "name": "test_split_fee_negative_members",
+        "outcome": "failed",
+        "message": "Failed: DID NOT RAISE <class 'ValueError'>\ndef test_split_fee_negative_members():\n>       with pytest.raises(ValueError):\nE       Failed: DID NOT RAISE <class 'ValueError'>\n\n/job/tests/test_cg_7.py:21: Failed"
+      },
+      {
+        "name": "test_split_fee_negative_fee",
+        "outcome": "failed",
+        "message": "Failed: DID NOT RAISE <class 'ValueError'>\ndef test_split_fee_negative_fee():\n>       with pytest.raises(ValueError):\nE       Failed: DID NOT RAISE <class 'ValueError'>\n\n/job/tests/test_cg_7.py:26: Failed"
+      },
+      {
+        "name": "test_split_fee_non_integer_members",
+        "outcome": "failed",
+        "message": "Failed: DID NOT RAISE <class 'TypeError'>\ndef test_split_fee_non_integer_members():\n>       with pytest.raises(TypeError):\nE       Failed: DID NOT RAISE <class 'TypeError'>\n\n/job/tests/test_cg_7.py:31: Failed"
+      },
+      {
+        "name": "test_split_fee_non_integer_fee",
+        "outcome": "failed",
+        "message": "Failed: DID NOT RAISE <class 'TypeError'>\ndef test_split_fee_non_integer_fee():\n>       with pytest.raises(TypeError):\nE       Failed: DID NOT RAISE <class 'TypeError'>\n\n/job/tests/test_cg_7.py:36: Failed"
+      },
+      {
+        "name": "test_split_fee_large_fee",
+        "outcome": "failed",
+        "message": "assert 1.0 == 1e+18\n +  where 1.0 = split_fee(1000000000000000000, 1000000000000000000)\ndef test_split_fee_large_fee():\n>       assert split_fee(1000000000000000000, 1000000000000000000) == 1000000000000000000.00\nE       assert 1.0 == 1e+18\nE        +  where 1.0 = split_fee(1000000000000000000, 1000000000000000000)\n\n/job/tests/test_cg_7.py:41: AssertionError"
+      }
+    ],
+    "mutation_score": 0.5
+  },
+  {
+    "function": "vat",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 8,
+    "tests_passed": 6,
+    "coverage": 100.0,
+    "mutants": 2,
+    "killed": 2,
+    "test_code": "from library.service import vat\n\nimport pytest\n\n\n@pytest.mark.parametrize('price, expected', [\n    (100, 10),  # 정상 입력\n    (0, 0),     # 경계값: 0 입력\n    (1, 0.1),   # 경계값: 최소값 입력\n    (-10, -1),  # 예외 상황: 음수 입력\n    (1000, 100),# 경계값: 큰 값 입력\n    (10.5, 1.05),# 경계값: 소수점 입력\n    (None, None),# 예외 상황: None 입력\n    ('100', 10) # 예외 상황: 문자열 입력\n])\ndef test_vat(price, expected):\n    assert vat(price) == expected\n",
+    "failures": [
+      {
+        "name": "test_vat[None-None]",
+        "outcome": "failed",
+        "message": "TypeError: unsupported operand type(s) for /: 'NoneType' and 'int'\nprice = None, expected = None\n\n    @pytest.mark.parametrize('price, expected', [\n        (100, 10),  # 정상 입력\n        (0, 0),     # 경계값: 0 입력\n        (1, 0.1),   # 경계값: 최소값 입력\n        (-10, -1),  # 예외 상황: 음수 입력\n        (1000, 100),# 경계값: 큰 값 입력\n        (10.5, 1.05),# 경계값: 소수점 입력\n        (None, None),# 예외 상황: None 입력\n        ('100', 10) # 예외 상황: 문자열 입력\n    ])\n    def test_vat(price, expected):\n>       assert vat(price) == expected\n\n/job/tests/test_cg_8.py:17: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nprice = None\n\n    def vat(price):\n>       return price / 10\nE       TypeError: unsupported operand type(s) for /: 'NoneType' and 'int'\n\n/job/src/py/library/service.py:38: TypeError"
+      },
+      {
+        "name": "test_vat[100-10_1]",
+        "outcome": "failed",
+        "message": "TypeError: unsupported operand type(s) for /: 'str' and 'int'\nprice = '100', expected = 10\n\n    @pytest.mark.parametrize('price, expected', [\n        (100, 10),  # 정상 입력\n        (0, 0),     # 경계값: 0 입력\n        (1, 0.1),   # 경계값: 최소값 입력\n        (-10, -1),  # 예외 상황: 음수 입력\n        (1000, 100),# 경계값: 큰 값 입력\n        (10.5, 1.05),# 경계값: 소수점 입력\n        (None, None),# 예외 상황: None 입력\n        ('100', 10) # 예외 상황: 문자열 입력\n    ])\n    def test_vat(price, expected):\n>       assert vat(price) == expected\n\n/job/tests/test_cg_8.py:17: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nprice = '100'\n\n    def vat(price):\n>       return price / 10\nE       TypeError: unsupported operand type(s) for /: 'str' and 'int'\n\n/job/src/py/library/service.py:38: TypeError"
+      }
+    ],
+    "mutation_score": 1.0
+  },
+  {
+    "function": "can_borrow",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 8,
+    "tests_passed": 8,
+    "coverage": 100.0,
+    "mutants": 2,
+    "killed": 1,
+    "test_code": "from library.service import can_borrow\n\nimport pytest\n\n@pytest.mark.parametrize('member, limit, expected', [\n    (dict(loans=[]), 5, True),\n    (dict(loans=[1, 2, 3, 4, 5]), 5, True),\n    (dict(loans=[1, 2, 3, 4, 5, 6]), 5, False),\n    (dict(loans=[1, 2, 3, 4, 5, 6, 7]), 5, False),\n    (dict(loans=[1, 2, 3, 4, 5, 6, 7, 8]), 5, False),\n    (dict(loans=[1, 2, 3, 4, 5, 6, 7, 8, 9]), 5, False),\n    (dict(loans=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), 5, False),\n    (dict(loans=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]), 5, False),\n])\ndef test_can_borrow(member, limit, expected):\n    assert can_borrow(member, limit) == expected\n",
+    "failures": [],
+    "mutation_score": 0.5
+  },
+  {
+    "function": "last_loans",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 8,
+    "tests_passed": 2,
+    "coverage": 100.0,
+    "mutants": 3,
+    "killed": 1,
+    "test_code": "from library.service import last_loans\n\nimport pytest\n\n\n@pytest.mark.parametrize('loans, n, expected', [\n    ([], 0, []),\n    ([1, 2, 3], 1, [3]),\n    ([1, 2, 3], 2, [2, 3]),\n    ([1, 2, 3], 3, [1, 2, 3]),\n    ([1, 2, 3], 4, []),\n    ([1, 2, 3], -1, []),\n    ([1, 2, 3], 0, []),\n    ([1, 2, 3], 10, []),\n])\ndef test_last_loans(loans, n, expected):\n    assert last_loans(loans, n) == expected\n",
+    "failures": [
+      {
+        "name": "test_last_loans[loans1-1-expected1]",
+        "outcome": "failed",
+        "message": "assert [2, 3] == [3]\n  \n  At index 0 diff: 2 != 3\n  Left contains one more item: 3\n  Use -v to get more diff\nloans = [1, 2, 3], n = 1, expected = [3]\n\n    @pytest.mark.parametrize('loans, n, expected', [\n        ([], 0, []),\n        ([1, 2, 3], 1, [3]),\n        ([1, 2, 3], 2, [2, 3]),\n        ([1, 2, 3], 3, [1, 2, 3]),\n        ([1, 2, 3], 4, []),\n        ([1, 2, 3], -1, []),\n        ([1, 2, 3], 0, []),\n        ([1, 2, 3], 10, []),\n    ])\n    def test_last_loans(loans, n, expected):\n>       assert last_loans(loans, n) == expected\nE       assert [2, 3] == [3]\nE         \nE         At index 0 diff: 2 != 3\nE         Left contains one more item: 3\nE         Use -v to get more diff\n\n/job/tests/test_cg_10.py:17: AssertionError"
+      },
+      {
+        "name": "test_last_loans[loans2-2-expected2]",
+        "outcome": "failed",
+        "message": "assert [1, 2, 3] == [2, 3]\n  \n  At index 0 diff: 1 != 2\n  Left contains one more item: 3\n  Use -v to get more diff\nloans = [1, 2, 3], n = 2, expected = [2, 3]\n\n    @pytest.mark.parametrize('loans, n, expected', [\n        ([], 0, []),\n        ([1, 2, 3], 1, [3]),\n        ([1, 2, 3], 2, [2, 3]),\n        ([1, 2, 3], 3, [1, 2, 3]),\n        ([1, 2, 3], 4, []),\n        ([1, 2, 3], -1, []),\n        ([1, 2, 3], 0, []),\n        ([1, 2, 3], 10, []),\n    ])\n    def test_last_loans(loans, n, expected):\n>       assert last_loans(loans, n) == expected\nE       assert [1, 2, 3] == [2, 3]\nE         \nE         At index 0 diff: 1 != 2\nE         Left contains one more item: 3\nE         Use -v to get more diff\n\n/job/tests/test_cg_10.py:17: AssertionError"
+      },
+      {
+        "name": "test_last_loans[loans3-3-expected3]",
+        "outcome": "failed",
+        "message": "assert [3] == [1, 2, 3]\n  \n  At index 0 diff: 3 != 1\n  Right contains 2 more items, first extra item: 2\n  Use -v to get more diff\nloans = [1, 2, 3], n = 3, expected = [1, 2, 3]\n\n    @pytest.mark.parametrize('loans, n, expected', [\n        ([], 0, []),\n        ([1, 2, 3], 1, [3]),\n        ([1, 2, 3], 2, [2, 3]),\n        ([1, 2, 3], 3, [1, 2, 3]),\n        ([1, 2, 3], 4, []),\n        ([1, 2, 3], -1, []),\n        ([1, 2, 3], 0, []),\n        ([1, 2, 3], 10, []),\n    ])\n    def test_last_loans(loans, n, expected):\n>       assert last_loans(loans, n) == expected\nE       assert [3] == [1, 2, 3]\nE         \nE         At index 0 diff: 3 != 1\nE         Right contains 2 more items, first extra item: 2\nE         Use -v to get more diff\n\n/job/tests/test_cg_10.py:17: AssertionError"
+      },
+      {
+        "name": "test_last_loans[loans4-4-expected4]",
+        "outcome": "failed",
+        "message": "assert [2, 3] == []\n  \n  Left contains 2 more items, first extra item: 2\n  Use -v to get more diff\nloans = [1, 2, 3], n = 4, expected = []\n\n    @pytest.mark.parametrize('loans, n, expected', [\n        ([], 0, []),\n        ([1, 2, 3], 1, [3]),\n        ([1, 2, 3], 2, [2, 3]),\n        ([1, 2, 3], 3, [1, 2, 3]),\n        ([1, 2, 3], 4, []),\n        ([1, 2, 3], -1, []),\n        ([1, 2, 3], 0, []),\n        ([1, 2, 3], 10, []),\n    ])\n    def test_last_loans(loans, n, expected):\n>       assert last_loans(loans, n) == expected\nE       assert [2, 3] == []\nE         \nE         Left contains 2 more items, first extra item: 2\nE         Use -v to get more diff\n\n/job/tests/test_cg_10.py:17: AssertionError"
+      },
+      {
+        "name": "test_last_loans[loans6-0-expected6]",
+        "outcome": "failed",
+        "message": "assert [3] == []\n  \n  Left contains one more item: 3\n  Use -v to get more diff\nloans = [1, 2, 3], n = 0, expected = []\n\n    @pytest.mark.parametrize('loans, n, expected', [\n        ([], 0, []),\n        ([1, 2, 3], 1, [3]),\n        ([1, 2, 3], 2, [2, 3]),\n        ([1, 2, 3], 3, [1, 2, 3]),\n        ([1, 2, 3], 4, []),\n        ([1, 2, 3], -1, []),\n        ([1, 2, 3], 0, []),\n        ([1, 2, 3], 10, []),\n    ])\n    def test_last_loans(loans, n, expected):\n>       assert last_loans(loans, n) == expected\nE       assert [3] == []\nE         \nE         Left contains one more item: 3\nE         Use -v to get more diff\n\n/job/tests/test_cg_10.py:17: AssertionError"
+      },
+      {
+        "name": "test_last_loans[loans7-10-expected7]",
+        "outcome": "failed",
+        "message": "assert [1, 2, 3] == []\n  \n  Left contains 3 more items, first extra item: 1\n  Use -v to get more diff\nloans = [1, 2, 3], n = 10, expected = []\n\n    @pytest.mark.parametrize('loans, n, expected', [\n        ([], 0, []),\n        ([1, 2, 3], 1, [3]),\n        ([1, 2, 3], 2, [2, 3]),\n        ([1, 2, 3], 3, [1, 2, 3]),\n        ([1, 2, 3], 4, []),\n        ([1, 2, 3], -1, []),\n        ([1, 2, 3], 0, []),\n        ([1, 2, 3], 10, []),\n    ])\n    def test_last_loans(loans, n, expected):\n>       assert last_loans(loans, n) == expected\nE       assert [1, 2, 3] == []\nE         \nE         Left contains 3 more items, first extra item: 1\nE         Use -v to get more diff\n\n/job/tests/test_cg_10.py:17: AssertionError"
+      }
+    ],
+    "mutation_score": 0.333
+  },
+  {
+    "function": "cover_cache_key",
+    "path": "py/library/service.py",
+    "generated": false,
+    "tests_total": 0,
+    "tests_passed": 0,
+    "coverage": null,
+    "mutants": 0,
+    "killed": 0,
+    "test_code": "",
+    "failures": [],
+    "mutation_score": null
+  },
+  {
+    "function": "password_digest",
+    "path": "py/library/service.py",
+    "generated": true,
+    "tests_total": 1,
+    "tests_passed": 0,
+    "coverage": 50.0,
+    "mutants": 0,
+    "killed": 0,
+    "test_code": "from library.service import password_digest\n\nimport pytest\nimport hashlib\n\n\n@pytest.mark.parametrize('password, expected', [\n    ('password123', '5f4dcc3b5aa765d61d8327deb882cf99'),\n    ('', 'd41d8cd98f00b204e9800998ecf8427e'),\n    ('1234567890', 'e10adc3949ba59abbe56e057f20f883e'),\n    ('a' * 1000, hashlib.md5('a' * 1000).hexdigest()),\n    ('a' * 10000, hashlib.md5('a' * 10000).hexdigest()),\n    ('a' * 100000, hashlib.md5('a' * 100000).hexdigest()),\n    ('a' * 1000000, hashlib.md5('a' * 1000000).hexdigest()),\n    ('a' * 10000000, hashlib.md5('a' * 10000000).hexdigest()),\n])\ndef test_password_digest(password, expected):\n    assert password_digest(password) == expected\n\n\n@pytest.mark.parametrize('password', [\n    None,\n    12345,\n    True,\n    [],\n    {},\n    (),\n    set(),\n])\ndef test_password_digest_invalid(password):\n    with pytest.raises(TypeError):\n        password_digest(password)\n\n\n@pytest.mark.parametrize('password', [\n    'password123',\n    '1234567890',\n    'a' * 1000,\n    'a' * 10000,\n    'a' * 100000,\n    'a' * 1000000,\n    'a' * 10000000,\n])\ndef test_password_digest_performance(password):\n    import time\n    start_time = time.time()\n    password_digest(password)\n    end_time = time.time()\n    assert end_time - start_time < 1\n",
+    "failures": [
+      {
+        "name": "test_cg_12",
+        "outcome": "error",
+        "message": "collection failure\n/job/tests/test_cg_12.py:11: in <module>\n    ('a' * 1000, hashlib.md5('a' * 1000).hexdigest()),\nE   TypeError: Strings must be encoded before hashing"
+      }
+    ],
+    "mutation_score": null
+  }
+]
